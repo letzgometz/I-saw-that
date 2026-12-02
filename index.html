@@ -358,7 +358,7 @@ async function preparePage(file, i){
 }
 
 /* ============ reading a program ============ */
-const BUILD = "v26";
+const BUILD = "v27";
 const KINDS = ["Theatre", "Musical", "Opera", "Classical", "Jazz", "Cabaret", "Dance", "Other"];
 function kindOf(e){ return (e && KINDS.includes(e.kind)) ? e.kind : "Unsorted"; }
 
@@ -1111,11 +1111,28 @@ function findExisting(draft){
 // rather than being retyped each time. Keyed on the company and on the room's
 // own aliases — never on the kind of performance, because "all opera" would
 // sweep up West Bay Opera in Palo Alto and a Dido and Aeneas seen in Venice.
+const SF = /^\s*(san francisco|sf|s\.\s*f\.?)\s*/i;
 const HOUSES = [
   { who: /^\s*(san francisco|sf|s\.\s*f\.?)\s*opera\s*$/i,
     name: "San Francisco Opera", venue: "War Memorial Opera House", city: "San Francisco",
     // the same room as it turns up spelled across ten years of programmes
-    room: /^\s*(the\s+)?(war memorial(\s+opera house)?|(sf|san francisco)\s+opera house|opera house)\s*(,.*)?$/i }
+    room: /^\s*(the\s+)?(war memorial(\s+opera house)?|(sf|san francisco)\s+opera house|opera house)\s*(,.*)?$/i },
+
+  // the ballet shares the opera's room
+  { who: /^\s*(san francisco|sf|s\.\s*f\.?)\s*ballet\s*$/i,
+    name: "San Francisco Ballet", venue: "War Memorial Opera House", city: "San Francisco",
+    room: /^\s*(the\s+)?war memorial(\s+opera house)?\s*(,.*)?$/i },
+
+  { who: /^\s*(san francisco|sf|s\.\s*f\.?)\s*symphony\s*$/i,
+    name: "San Francisco Symphony", venue: "Davies Symphony Hall", city: "San Francisco",
+    room: /^\s*(the\s+)?(louise m\.?\s+)?davies(\s+(symphony\s+)?hall)?\s*(,.*)?$/i },
+
+  // SFJAZZ has two rooms in the one building — Miner and the Joe Henderson Lab —
+  // so the building is as far as this can go. A named hall is more specific than
+  // anything here and is left exactly as written.
+  { who: /^\s*sf\s*jazz(\s+center)?\s*$/i,
+    name: "SFJAZZ", venue: "SFJAZZ Center", city: "San Francisco",
+    room: /^\s*(the\s+)?sf\s*jazz(\s+center)?\s*(,.*)?$/i }
 ];
 
 // What this entry should say, or null to leave it alone.
@@ -1124,12 +1141,18 @@ function houseFor(rec){
   for(const h of HOUSES){
     const inVenue = h.who.test(ve);          // the company typed into the venue box
     const byWho = h.who.test(co) || inVenue;
-    const byRoom = h.room.test(ve);
+    // some of these aliases are short ("Davies", "Opera House") and would match a
+    // room of the same name in another city, so a stated city has to agree first
+    const byRoom = h.room.test(ve)
+      && (!rec.city || rec.city.trim() === h.city || SF.test(rec.city.trim()));
     if(!byWho && !byRoom) continue;
     // a company can tour: a venue naming somewhere else is information, not a typo
     if(byWho && ve && !byRoom && !inVenue) return null;
     const out = { venue: h.venue, city: rec.city || h.city };
-    if(inVenue && !co) out.company = h.name;  // don't lose it on the way out of that box
+    // The venue box sometimes holds the company name instead ("San Francisco Opera").
+    // Only then is there a company to recover — "SFJAZZ Center" is a real venue, and
+    // SFJAZZ presents rather than performs, so it must not be stamped on Mavis Staples.
+    if(inVenue && !byRoom && !co) out.company = h.name;
     if(ve === out.venue && (rec.city || "") === out.city && !out.company) return null;
     return out;
   }
@@ -1149,7 +1172,7 @@ async function tidyHouses(){
     const b = writeBatch(db);
     fix.forEach(r => b.set(doc(db, "shows", r.id), clean(r)));
     await b.commit();
-    say("Filled in the opera house on " + fix.length + (fix.length === 1 ? " entry." : " entries."));
+    say("Filled in the venue on " + fix.length + (fix.length === 1 ? " entry." : " entries."));
   } catch(err){ if(deadClient(err)) { S.dead = true; render(); } }
 }
 
