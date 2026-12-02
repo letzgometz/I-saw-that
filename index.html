@@ -1571,8 +1571,8 @@ else {
       if (!(S.tab === "add" && S.draft) && !(S.tab === "season" && (S.keyDraft !== null || S.modelDraft !== null))) render();
       if (!replayed) { replayed = true; replayUnsent(); }
     }, err => {
-      if (deadClient(err)) { S.dead = true; S.phase = "app"; render(); }
-      else if (err.code === "permission-denied") { S.phase = "denied"; render(); }
+      if (deadClient(err)) { S.dead = true; S.phase = "app"; return render(); }
+      if (err.code === "permission-denied") { S.phase = "denied"; render(); }
       else { S.phase = "app"; fail("Could not open the shared log: " + (err.message || err.code)); }
     });
   });
