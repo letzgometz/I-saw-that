@@ -201,6 +201,9 @@
     line-height:1;font-variant-numeric:lining-nums;font-variation-settings:"opsz" 24}
   .stat .meta{display:block;margin-top:6px}
 
+  .scrim{position:fixed;inset:0;background:rgba(18,14,12,.78);display:flex;align-items:center;
+    justify-content:center;padding:18px;z-index:60}
+  .askbox{background:var(--house);border:1px solid var(--brassDim);padding:20px;max-width:34rem;width:100%}
   .lightbox{position:fixed;inset:0;background:rgba(18,14,12,.94);display:flex;align-items:center;
     justify-content:center;padding:18px;z-index:50}
   .lightbox img{max-width:100%;max-height:100%;border:6px solid var(--stock)}
@@ -260,7 +263,7 @@ const S = {
   openId: null, openPages: null, query: "", lightbox: null, backupText: "", pasteText: "",
   busy: false, adding: false, moving: false, error: "", toast: "", syncing: false,
   cfg: { key:"", model:"claude-sonnet-5" }, keyDraft: null, modelDraft: null, pageTarget: "tray",
-  dead: false,
+  dead: false, ask: null,
   kindFilter: "All", sort: "new", mergeWith: null, mergeChecked: false, busyNote: "", lastSkipped: null, dupDismissed: {}, selectMode: false, picked: {}, dupLoose: false,
   logId: null, log: null, members: [], legacyCount: null, joinCode: "", inviteEmail: "", logNameDraft: "", inviteCode: ""
 };
@@ -461,7 +464,7 @@ async function preparePage(file, i){
 }
 
 /* ============ reading a program ============ */
-const BUILD = "v30";
+const BUILD = "v31";
 const KINDS = ["Theatre", "Musical", "Opera", "Classical", "Jazz", "Cabaret", "Dance", "Other"];
 function kindOf(e){ return (e && KINDS.includes(e.kind)) ? e.kind : "Unsorted"; }
 
@@ -1148,6 +1151,26 @@ function viewSeason(){
 }
 
 /* ============ render (keeps typing focus across redraws) ============ */
+/* ============ asking, without a system dialog ============ */
+// window.confirm can be switched off by the browser -- Safari and Chrome both
+// offer "stop this page creating dialogs" after a few, and once that is ticked
+// confirm() returns false for ever, so a destructive button silently does
+// nothing. Asking inside the page cannot be suppressed, and can say more.
+function ask(question, detail, verb, go){
+  S.ask = { question, detail, verb, go };
+  render();
+}
+function viewAsk(){
+  const a = S.ask;
+  return '<div class="scrim"><div class="askbox">'
+    + '<div class="eyebrow">' + esc(a.question) + '</div>'
+    + (a.detail ? '<p class="small" style="margin:10px 0 0;white-space:pre-line">' + esc(a.detail) + '</p>' : '')
+    + '<div style="display:flex;gap:8px;margin-top:18px;flex-wrap:wrap">'
+    + '<button class="btn" style="margin:0;flex:1 1 140px" data-act="askyes">' + esc(a.verb) + '</button>'
+    + '<button class="btn ghost" style="margin:0;width:auto;padding:14px 18px" data-act="askno">Cancel</button>'
+    + '</div></div></div>';
+}
+
 function render(){
   const app = document.getElementById("app");
   const a = document.activeElement;
@@ -1189,7 +1212,8 @@ function render(){
   const tabs = [["log","The log"],["add","Add a show"],["season","Season"]].map(t =>
     '<button class="tab'+(S.tab===t[0]?" on":"")+'" data-act="tab:'+t[0]+'">'+t[1]+'</button>').join("");
   const light = S.lightbox ? '<div class="lightbox" data-act="closelight"><img src="'+S.lightbox+'" alt="Program page"></div>' : "";
-  app.innerHTML = head + '<div class="tabs">'+tabs+'</div>' + body + light;
+  const asking = S.ask ? viewAsk() : "";
+  app.innerHTML = head + '<div class="tabs">'+tabs+'</div>' + body + light + asking;
 
   if (field){
     const el = app.querySelector('[data-field="'+field+'"]');
@@ -1668,13 +1692,16 @@ async function handleClick(ev){
   }
   if(act==="copyinvite"){ return copyText(S.inviteCode); }
   if(act==="leavelog"){
-    if(!confirm("Leave this log? The shows stay with whoever else is in it, and you will need a new invitation to come back.")) return;
+    return ask("Leave this log?",
+      "The shows stay with whoever else is in it, and you will need a new invitation to come back.",
+      "Leave it", async () => {
     try {
       await leaveLog();
       S.legacyCount = await countLegacy();
       S.phase = "setup"; S.logId = null; S.log = null; S.members = []; S.entries = [];
       return render();
     } catch(err){ return fail("Could not leave: " + (err.message || err.code)); }
+      });
   }
 
   if(act==="tab"){ if(S.tab==="log" && arg!=="log") pushView(); S.tab = arg; S.openId = null; S.error = ""; return render(); }
@@ -1700,11 +1727,14 @@ async function handleClick(ev){
     S.openId = null; S.tab = "add"; return render();
   }
   if(act==="del"){
-    if(!confirm("Remove this show from the shared log? It disappears for both of you.")) return;
-    const id = S.openId; S.openId = null; S.openPages = null;
-    say("Removed");
-    removeShow(id).catch(err => fail("Could not remove it: " + (err.message || err.code)));
-    return;
+    const id = S.openId;
+    const e = S.entries.find(x => x.id === id) || {};
+    return ask("Remove this show from the shared log?", (e.title || "") + "\nIt disappears for both of you.",
+      "Remove it", () => {
+        S.openId = null; S.openPages = null;
+        say("Removed");
+        removeShow(id).catch(err => fail("Could not remove it: " + (err.message || err.code)));
+      });
   }
   if(act==="movelegacy") return moveLegacy();
   if(act==="kind"){ S.kindFilter = arg; return render(); }
@@ -1812,13 +1842,13 @@ async function handleClick(ev){
     const [keepId, dropId] = arg.split("|");
     const a = S.entries.find(e => e.id === keepId), b = S.entries.find(e => e.id === dropId);
     if(!a || !b) return render();
-    if(!confirm("Remove both of these for good?\n\n" + a.title + "\n" + b.title
-      + "\n\nAny programme pages on them go too.")) return;
-    S.busyNote = "Removing both\u2026"; render();
-    try { await removeShow(dropId); await removeShow(keepId); }
-    catch(err){ S.busyNote = ""; return fail("Could not remove: " + (err.message || err.code)); }
-    S.busyNote = ""; say("Removed both");
-    return;
+    return ask("Remove both of these for good?",
+      a.title + "\n" + b.title + "\n\nAny programme pages on them go too.", "Remove both", async () => {
+        S.busyNote = "Removing both\u2026"; render();
+        try { await removeShow(dropId); await removeShow(keepId); }
+        catch(err){ S.busyNote = ""; return fail("Could not remove: " + (err.message || err.code)); }
+        S.busyNote = ""; say("Removed both");
+      });
   }
   if(act==="selecton"){ S.selectMode = true; S.picked = {}; return render(); }
   if(act==="selectoff"){ S.selectMode = false; S.picked = {}; return render(); }
@@ -1840,30 +1870,38 @@ async function handleClick(ev){
                      + ((x.creatives||[]).length) + (x.fromCalendar ? -10 : 0);
     const keep = score(a) >= score(b) ? a : b;
     const drop = keep === a ? b : a;
-    if(!confirm("Merge these into one?\n\nKeep: " + keep.title + "  (" + fmtDate(keep.dateSeen) + ")"
-      + "\nFold in: " + drop.title + "  (" + fmtDate(drop.dateSeen) + ")")) return;
-    S.busyNote = "Merging\u2026"; render();
-    try { await mergePair(keep.id, drop.id); }
-    catch(err){ S.busyNote = ""; return fail("Could not merge: " + (err.message || err.code)); }
-    S.busyNote = ""; S.picked = {}; S.selectMode = false;
-    say("Merged");
+    return ask("Merge these into one?",
+      "Keep: " + keep.title + "  (" + fmtDate(keep.dateSeen) + ")"
+      + "\nFold in: " + drop.title + "  (" + fmtDate(drop.dateSeen) + ")", "Merge them", async () => {
+        S.busyNote = "Merging\u2026"; render();
+        try { await mergePair(keep.id, drop.id); }
+        catch(err){ S.busyNote = ""; return fail("Could not merge: " + (err.message || err.code)); }
+        S.busyNote = ""; S.picked = {}; S.selectMode = false;
+        say("Merged");
+      });
+  }
+  if(act==="askno"){ S.ask = null; return render(); }
+  if(act==="askyes"){
+    const go = S.ask && S.ask.go; S.ask = null; render();
+    if(go) await go();
     return;
   }
   if(act==="removepicked"){
     const ids = Object.keys(S.picked);
     if(!ids.length) return;
     const titles = ids.slice(0,6).map(i => (S.entries.find(e => e.id === i)||{}).title).filter(Boolean);
-    if(!confirm("Remove " + ids.length + " show" + (ids.length===1?"":"s") + " for good?\n\n"
-        + titles.join("\n") + (ids.length > 6 ? "\n…and " + (ids.length - 6) + " more" : ""))) return;
-    let done = 0;
-    for(const id of ids){
-      S.busyNote = "Removing \u2014 " + (++done) + " of " + ids.length; render();
-      await new Promise(r => setTimeout(r, 0));
-      try { await removeShow(id); } catch(err){ /* keep going, report at the end */ }
-    }
-    S.busyNote = ""; S.picked = {}; S.selectMode = false;
-    say("Removed " + ids.length + " show" + (ids.length===1?"":"s"));
-    return;
+    return ask("Remove " + ids.length + " show" + (ids.length===1?"":"s") + " for good?",
+      titles.join("\n") + (ids.length > 6 ? "\n…and " + (ids.length - 6) + " more" : ""),
+      "Remove " + ids.length, async () => {
+        let done = 0;
+        for(const id of ids){
+          S.busyNote = "Removing \u2014 " + (++done) + " of " + ids.length; render();
+          await new Promise(r => setTimeout(r, 0));
+          try { await removeShow(id); } catch(err){ /* keep going, report at the end */ }
+        }
+        S.busyNote = ""; S.picked = {}; S.selectMode = false;
+        say("Removed " + ids.length + " show" + (ids.length===1?"":"s"));
+      });
   }
   if(act==="clearskipped"){ S.lastSkipped = null; return render(); }
   if(act==="csv") return exportCsv();
