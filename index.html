@@ -358,7 +358,7 @@ async function preparePage(file, i){
 }
 
 /* ============ reading a program ============ */
-const BUILD = "v25";
+const BUILD = "v26";
 const KINDS = ["Theatre", "Musical", "Opera", "Classical", "Jazz", "Cabaret", "Dance", "Other"];
 function kindOf(e){ return (e && KINDS.includes(e.kind)) ? e.kind : "Unsorted"; }
 
@@ -1006,6 +1006,8 @@ function newDraft(base){
       || inferFromPrinted(base.dateInfo.printed);
     if (ds) auto = true;
   }
+  const house = houseFor(base);
+  if (house){ base = Object.assign({}, base, house); }
   return {
     id: base.id || newId(), title: base.title||"", kind: base.kind || "Theatre",
     director: base.director || directorFrom(base.creatives), company: base.company||"", venue: base.venue||"",
@@ -1104,6 +1106,53 @@ function findExisting(draft){
   return cands[0].e;
 }
 
+/* ============ a company's house ============ */
+// Some companies play one room, always, so the room follows from the company
+// rather than being retyped each time. Keyed on the company and on the room's
+// own aliases — never on the kind of performance, because "all opera" would
+// sweep up West Bay Opera in Palo Alto and a Dido and Aeneas seen in Venice.
+const HOUSES = [
+  { who: /^\s*(san francisco|sf|s\.\s*f\.?)\s*opera\s*$/i,
+    name: "San Francisco Opera", venue: "War Memorial Opera House", city: "San Francisco",
+    // the same room as it turns up spelled across ten years of programmes
+    room: /^\s*(the\s+)?(war memorial(\s+opera house)?|(sf|san francisco)\s+opera house|opera house)\s*(,.*)?$/i }
+];
+
+// What this entry should say, or null to leave it alone.
+function houseFor(rec){
+  const co = (rec.company || "").trim(), ve = (rec.venue || "").trim();
+  for(const h of HOUSES){
+    const inVenue = h.who.test(ve);          // the company typed into the venue box
+    const byWho = h.who.test(co) || inVenue;
+    const byRoom = h.room.test(ve);
+    if(!byWho && !byRoom) continue;
+    // a company can tour: a venue naming somewhere else is information, not a typo
+    if(byWho && ve && !byRoom && !inVenue) return null;
+    const out = { venue: h.venue, city: rec.city || h.city };
+    if(inVenue && !co) out.company = h.name;  // don't lose it on the way out of that box
+    if(ve === out.venue && (rec.city || "") === out.city && !out.company) return null;
+    return out;
+  }
+  return null;
+}
+
+// The existing log, brought into line once. Only entries that would actually
+// change are written, so this is a no-op on every load after the first.
+async function tidyHouses(){
+  const fix = [];
+  for(const e of S.entries){
+    const h = houseFor(e);
+    if(h) fix.push(Object.assign({}, e, h));
+  }
+  if(!fix.length) return;
+  try {
+    const b = writeBatch(db);
+    fix.forEach(r => b.set(doc(db, "shows", r.id), clean(r)));
+    await b.commit();
+    say("Filled in the opera house on " + fix.length + (fix.length === 1 ? " entry." : " entries."));
+  } catch(err){ if(deadClient(err)) { S.dead = true; render(); } }
+}
+
 function saveDraft(){
   const d = S.draft;
   if(!d.title.trim()) return fail("A show needs a title before it goes in the log.");
@@ -1125,6 +1174,7 @@ function saveDraft(){
     addedBy:d.addedBy || S.user.email, addedByName:d.addedByName || firstName(S.user),
     fromCalendar: d.fromCalendar && !(d.cast||[]).length ? true : false
   };
+  Object.assign(rec, houseFor(rec) || {});
   if(!isNew) rec.editedBy = firstName(S.user);
   const pages = d.pagesNew ? (d.pageViews || []) : null;
   unsentPut(rec);                       // on disk before it is sent anywhere
@@ -1569,7 +1619,7 @@ else {
       S.phase = "app";
       // don't yank a form out from under someone mid-edit
       if (!(S.tab === "add" && S.draft) && !(S.tab === "season" && (S.keyDraft !== null || S.modelDraft !== null))) render();
-      if (!replayed) { replayed = true; replayUnsent(); }
+      if (!replayed) { replayed = true; replayUnsent(); tidyHouses(); }
     }, err => {
       if (deadClient(err)) { S.dead = true; S.phase = "app"; return render(); }
       if (err.code === "permission-denied") { S.phase = "denied"; render(); }
