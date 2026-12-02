@@ -358,7 +358,7 @@ async function preparePage(file, i){
 }
 
 /* ============ reading a program ============ */
-const BUILD = "v29";
+const BUILD = "v30";
 const KINDS = ["Theatre", "Musical", "Opera", "Classical", "Jazz", "Cabaret", "Dance", "Other"];
 function kindOf(e){ return (e && KINDS.includes(e.kind)) ? e.kind : "Unsorted"; }
 
@@ -767,6 +767,22 @@ function normVenue(v){
     .replace(/\b(theatre|theater|hall|center|centre|house)\b/g,"")
     .replace(/[^a-z0-9]+/g," ").trim();
 }
+// The one case with nothing to decide: identical titles, dates that agree, and
+// one side is an empty calendar stub while the other carries the programme. Two
+// stubs are left alone -- those are the weekly cabaret and broadcast nights,
+// different performances under one title -- and so are two filled-in records,
+// where there is a real choice about which survives.
+function obviousFill(p){
+  const a = p.keep, b = p.drop;
+  if(normTitle(a.title) !== normTitle(b.title)) return false;
+  if(!datesCompatible(a.dateSeen, b.dateSeen)) return false;
+  const va = normVenue(a.venue), vb = normVenue(b.venue);
+  if(va && vb && va !== vb && !va.includes(vb) && !vb.includes(va)) return false;
+  const body = x => (x.cast||[]).length + (x.understudies||[]).length
+                  + (x.creatives||[]).length + (x.pageCount||0) + (x.impressions||"").trim().length;
+  return body(a) > 0 && body(b) === 0;
+}
+
 function findDuplicatePairs(loose){
   const list = S.entries;
   const pairs = [];
@@ -907,6 +923,14 @@ function viewSeason(){
     h += '<p class="small muted" style="margin-top:0">' + dups.length + ' pair' + (dups.length===1?"":"s")
        + ' may be one performance recorded twice. Merging keeps the fuller record, folds in anything '
        + 'the other one had, and takes the more exact of the two dates.</p>';
+    const obvious = dups.filter(obviousFill);
+    if(obvious.length){
+      h += '<div style="border:1px solid var(--brassDim);padding:12px;margin-bottom:12px">'
+        + '<div class="small">' + obvious.length + ' of these need no thought: same title, dates that agree, '
+        + 'and one side is an empty calendar entry while the other has the cast and the programme.</div>'
+        + '<button class="btn" style="margin:10px 0 0" data-act="dupmergeobvious">Merge those '
+        + obvious.length + '</button></div>';
+    }
     dups.slice(0,25).forEach(function(pr){
       h += '<div style="border:1px solid var(--line);padding:12px;margin-bottom:10px">'
         + '<div class="tiny muted">' + esc(pr.why) + '</div>'
@@ -1538,6 +1562,23 @@ async function handleClick(ev){
     S.busyNote = "Merging\u2026"; render();
     await mergePair(keepId, dropId);
     S.busyNote = ""; say("Merged");
+    return;
+  }
+  if(act==="dupmergeobvious"){
+    if(S.busyNote) return;
+    const todo = (findDuplicatePairs(true) || [])
+      .filter(p => !(S.dupDismissed||{})[p.keep.id + "|" + p.drop.id])
+      .filter(p => p.strong && obviousFill(p));
+    let done = 0, gone = {};
+    for(const p of todo){
+      if(gone[p.keep.id] || gone[p.drop.id]) continue;   // an earlier merge already took one
+      S.busyNote = "Combining \u2014 " + (done + 1) + " of " + todo.length; render();
+      try { await mergePair(p.keep.id, p.drop.id); } catch(err){
+        S.busyNote = ""; return fail("Stopped after " + done + ": " + (err.message || err.code)); }
+      gone[p.drop.id] = true; done++;
+    }
+    S.busyNote = "";
+    say("Combined " + done + (done === 1 ? " pair." : " pairs."));
     return;
   }
   if(act==="dupkeep"){
