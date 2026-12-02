@@ -275,7 +275,7 @@ function newId(){ return "s_" + Date.now() + "_" + Math.random().toString(36).sl
 function clean(o){ return JSON.parse(JSON.stringify(o)); } // Firestore rejects undefined
 
 /* ============ this browser only: Claude key ============ */
-const LK = { key: "cc:apikey", model: "cc:model", legacy: "cc:entries", legacyPages: "cc:pages:", moved: "cc:moved" };
+const LK = { key: "cc:apikey", model: "cc:model", legacy: "cc:entries", legacyPages: "cc:pages:", moved: "cc:moved", dupKeep: "cc:dupkeep" };
 function lsGet(k){ try { return localStorage.getItem(k); } catch { return null; } }
 function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch { return false; } }
 /* ============ nothing typed is lost ============ */
@@ -461,7 +461,7 @@ async function preparePage(file, i){
 }
 
 /* ============ reading a program ============ */
-const BUILD = "v27";
+const BUILD = "v28";
 const KINDS = ["Theatre", "Musical", "Opera", "Classical", "Jazz", "Cabaret", "Dance", "Other"];
 function kindOf(e){ return (e && KINDS.includes(e.kind)) ? e.kind : "Unsorted"; }
 
@@ -926,24 +926,50 @@ function findDuplicatePairs(loose){
       const coarse = !a.dateSeen || !b.dateSeen
                    || a.dateSeen.length < 10 || b.dateSeen.length < 10;
 
-      let why = null, strong = true;
-      // one performance recorded twice — the dates need not match to the day
-      if((alike || sameStart) && gap <= 7) why = "same show, dates within a week";
+      // A run is a couple of months at the outside; past that, two entries under
+      // one title are far more likely two productions than one record twice.
+      const RUN = 120;
+      // On one night, a shared first word or most of the words is evidence enough.
+      // Across months it is not: "Salonen Mahler" and "Salonen Firebird" are
+      // different concerts, and three different silent films all end their titles
+      // "San Francisco Silent Film Festival". So past a week the titles themselves
+      // have to match, or one has to contain the other.
+      // Containment has to earn it too. A one-word title swallowed by a longer one
+      // is usually a different show: Manon inside Manon Lescaut, Bernstein inside
+      // "Gershwin and Bernstein", and an entry titled just "Theatre" inside every
+      // National Theatre night. So the shorter title needs two real words, or
+      // enough length to be distinctive on its own.
+      const ta = normTitle(a.title), tb = normTitle(b.title);
+      const shortT = ta.length <= tb.length ? ta : tb, longT = ta.length <= tb.length ? tb : ta;
+      const shortWords = shortT.split(" ").filter(w => w.length > 2).length;
+      const titleSame = !!ta && !!tb && (ta === tb
+        || (longT.includes(shortT) && (shortWords >= 2 || shortT.length >= 10)));
+
+      let why = null, strong = true, rank = 9;
+      if((alike || sameStart) && gap <= 7){ why = "same show, dates within a week"; rank = 0; }
       // a calendar stub may carry only a month, or no date at all
-      else if((alike || sameStart) && coarse && gap <= 45) why = "same title, one date is approximate";
+      else if(titleSame && coarse && gap <= RUN){ why = "same title, one date is approximate"; rank = 1; }
+      // two precise dates inside one run: a stub and the programme that fills it
+      else if(titleSame && gap <= RUN){
+        why = "same title, " + Math.round(gap) + " days apart"; rank = 2; }
+      // same title, far apart. Still worth showing — but say plainly what it
+      // probably is, because merging these would delete a night he actually sat through.
+      else if(titleSame){
+        const y = gap / 365.25;
+        why = "same title, " + (y < 1.5 ? "about a year" : Math.round(y) + " years")
+            + " apart \u2014 probably two productions";
+        strong = false; rank = 5; }
       // different titles for the same night in the same theatre
-      else if(sameVenue && gap === 0 && !coarse) why = "same night, same venue";
-      else if(loose && gap === 0 && !coarse){ why = "same night, different venue"; strong = false; }
+      else if(sameVenue && gap === 0 && !coarse){ why = "same night, same venue"; rank = 3; }
+      else if(loose && gap === 0 && !coarse){ why = "same night, different venue"; strong = false; rank = 6; }
       if(!why) continue;
 
       const keep = score(a) >= score(b) ? a : b;
       const drop = keep === a ? b : a;
-      pairs.push({ keep, drop, strong, why });
+      pairs.push({ keep, drop, strong, why, rank, gap });
     }
   }
-  const rank = { "same show, dates within a week":0, "same night, same venue":1,
-                 "same title, one date is approximate":2, "same night, different venue":3 };
-  pairs.sort((x,y) => (rank[x.why]||9) - (rank[y.why]||9));
+  pairs.sort((x,y) => x.rank - y.rank || x.gap - y.gap);
   return pairs;
 }
 
@@ -954,6 +980,14 @@ async function mergePair(keepId, dropId){
   const merged = Object.assign({}, keep);
   // take anything the kept record is missing
   ["venue","city","company","director","kind"].forEach(f => { if(!merged[f] && drop[f]) merged[f] = drop[f]; });
+  // The kept record is the fuller one, but a programme often gives only a month
+  // while the calendar had the night itself. Keep the sharper of the two.
+  const sharp = x => { const d = (x.dateSeen || "").length; return d >= 10 ? 3 : d === 7 ? 2 : d === 4 ? 1 : 0; };
+  if(sharp(drop) > sharp(keep)){
+    merged.dateSeen = drop.dateSeen;
+    merged.datePrecision = drop.datePrecision || precisionOf(drop.dateSeen) || "day";
+    merged.dateInfo = drop.dateInfo || merged.dateInfo;
+  }
   if(!(merged.cast||[]).length && (drop.cast||[]).length) merged.cast = drop.cast;
   if(!(merged.understudies||[]).length && (drop.understudies||[]).length) merged.understudies = drop.understudies;
   if(!(merged.creatives||[]).length && (drop.creatives||[]).length) merged.creatives = drop.creatives;
@@ -1026,17 +1060,24 @@ function viewSeason(){
   const hiddenWeak = allPairs.length - allPairs.filter(p => p.strong).length;
   h += '<div class="hr"></div><div class="eyebrow">Possible duplicates</div>';
   if(!dups.length){
-    h += '<p class="small muted" style="margin-top:0">Nothing on the same night looks doubled up.</p>';
+    h += '<p class="small muted" style="margin-top:0">Nothing in the log looks doubled up.</p>';
   } else {
     h += '<p class="small muted" style="margin-top:0">' + dups.length + ' pair' + (dups.length===1?"":"s")
-       + ' land on the same night. Merging keeps the fuller record and folds in anything the other one had.</p>';
+       + ' may be one performance recorded twice. Merging keeps the fuller record, folds in anything '
+       + 'the other one had, and takes the more exact of the two dates.</p>';
     dups.slice(0,25).forEach(function(pr){
       h += '<div style="border:1px solid var(--line);padding:12px;margin-bottom:10px">'
-        + '<div class="tiny muted">' + esc(fmtDate(pr.keep.dateSeen)) + ' &middot; ' + esc(pr.why) + '</div>'
-        + '<div class="kv" style="margin-top:6px"><span><b>Keep</b> ' + esc(pr.keep.title) + '</span><i class="lead"></i><span>'
+        + '<div class="tiny muted">' + esc(pr.why) + '</div>'
+        + '<div class="kv" style="margin-top:6px"><span><b>Keep</b> ' + esc(pr.keep.title)
+        + ' <span class="muted">' + esc(fmtDate(pr.keep.dateSeen) || "no date") + '</span>'
+        + (pr.keep.venue ? ' <span class="muted">' + esc(pr.keep.venue) + '</span>' : '')
+        + '</span><i class="lead"></i><span>'
         + ((pr.keep.cast||[]).length ? (pr.keep.cast.length + ' in cast') : 'no cast')
         + ((pr.keep.pageCount||0) ? ', ' + pr.keep.pageCount + ' pages' : '') + '</span></div>'
-        + '<div class="kv"><span><b>Fold in</b> ' + esc(pr.drop.title) + '</span><i class="lead"></i><span>'
+        + '<div class="kv"><span><b>Fold in</b> ' + esc(pr.drop.title)
+        + ' <span class="muted">' + esc(fmtDate(pr.drop.dateSeen) || "no date") + '</span>'
+        + (pr.drop.venue ? ' <span class="muted">' + esc(pr.drop.venue) + '</span>' : '')
+        + '</span><i class="lead"></i><span>'
         + ((pr.drop.cast||[]).length ? (pr.drop.cast.length + ' in cast') : 'no cast')
         + ((pr.drop.pageCount||0) ? ', ' + pr.drop.pageCount + ' pages' : '') + '</span></div>'
         + '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">'
@@ -1049,10 +1090,13 @@ function viewSeason(){
   }
   if(!S.dupLoose && hiddenWeak){
     h += '<button class="btn ghost" style="margin-top:6px" data-act="duploose">Also show ' + hiddenWeak
-       + ' other pair' + (hiddenWeak===1?"":"s") + ' that share a date</button>';
+       + ' less likely pair' + (hiddenWeak===1?"":"s") + ' \u2014 same title years apart, or the same night elsewhere</button>';
   } else if(S.dupLoose){
     h += '<button class="btn ghost" style="margin-top:6px" data-act="duptight">Only show the likely ones</button>';
   }
+  const setAside = Object.keys(S.dupDismissed || {}).length;
+  if(setAside) h += '<p class="tiny muted">' + setAside + ' pair' + (setAside===1?"":"s")
+    + ' set aside as "keep both". <a href="#" data-act="dupaskagain">Ask about them again</a></p>';
 
   h += '<div class="hr"></div><div class="eyebrow">Restore into the shared log</div>'
     + '<textarea rows="3" data-field="paste" placeholder="Paste a backup here">'+esc(S.pasteText)+'</textarea>'
@@ -1699,7 +1743,11 @@ async function handleClick(ev){
   if(act==="dupkeep"){
     S.dupDismissed = S.dupDismissed || {};
     S.dupDismissed[arg] = true;
+    lsSet(LK.dupKeep, JSON.stringify(Object.keys(S.dupDismissed)));
     return render();
+  }
+  if(act==="dupaskagain"){
+    S.dupDismissed = {}; lsSet(LK.dupKeep, "[]"); return render();
   }
   if(act==="duploose"){ S.dupLoose = true; return render(); }
   if(act==="duptight"){ S.dupLoose = false; return render(); }
@@ -1881,6 +1929,8 @@ function openLog(logId){
   }, () => {});
 
   S.cfg = { key: lsGet(LK.key) || "", model: lsGet(LK.model) || "claude-sonnet-5" };
+  try { S.dupDismissed = Object.fromEntries((JSON.parse(lsGet(LK.dupKeep) || "[]")).map(k => [k, true])); }
+  catch { S.dupDismissed = {}; }
   if (unsubCfg) unsubCfg();
   unsubCfg = onSnapshot(cfgDoc(), snap => {
     if (!snap.exists()) return;
