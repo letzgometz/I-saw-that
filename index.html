@@ -461,7 +461,7 @@ async function preparePage(file, i){
 }
 
 /* ============ reading a program ============ */
-const BUILD = "v28";
+const BUILD = "v29";
 const KINDS = ["Theatre", "Musical", "Opera", "Classical", "Jazz", "Cabaret", "Dance", "Other"];
 function kindOf(e){ return (e && KINDS.includes(e.kind)) ? e.kind : "Unsorted"; }
 
@@ -926,35 +926,19 @@ function findDuplicatePairs(loose){
       const coarse = !a.dateSeen || !b.dateSeen
                    || a.dateSeen.length < 10 || b.dateSeen.length < 10;
 
-      // A run is a couple of months at the outside; past that, two entries under
-      // one title are far more likely two productions than one record twice.
-      const RUN = 120;
-      // On one night, a shared first word or most of the words is evidence enough.
-      // Across months it is not: "Salonen Mahler" and "Salonen Firebird" are
-      // different concerts, and three different silent films all end their titles
-      // "San Francisco Silent Film Festival". So past a week the titles themselves
-      // have to match, or one has to contain the other.
-      // Containment has to earn it too. A one-word title swallowed by a longer one
-      // is usually a different show: Manon inside Manon Lescaut, Bernstein inside
-      // "Gershwin and Bernstein", and an entry titled just "Theatre" inside every
-      // National Theatre night. So the shorter title needs two real words, or
-      // enough length to be distinctive on its own.
-      const ta = normTitle(a.title), tb = normTitle(b.title);
-      const shortT = ta.length <= tb.length ? ta : tb, longT = ta.length <= tb.length ? tb : ta;
-      const shortWords = shortT.split(" ").filter(w => w.length > 2).length;
-      const titleSame = !!ta && !!tb && (ta === tb
-        || (longT.includes(shortT) && (shortWords >= 2 || shortT.length >= 10)));
+      const same = titleSame(a.title, b.title);
 
       let why = null, strong = true, rank = 9;
       if((alike || sameStart) && gap <= 7){ why = "same show, dates within a week"; rank = 0; }
-      // a calendar stub may carry only a month, or no date at all
-      else if(titleSame && coarse && gap <= RUN){ why = "same title, one date is approximate"; rank = 1; }
-      // two precise dates inside one run: a stub and the programme that fills it
-      else if(titleSame && gap <= RUN){
+      // the programme month against the ticket night, or a stub carrying only a year
+      else if(same && coarse && datesCompatible(a.dateSeen, b.dateSeen)){
+        why = "same title, one date is approximate"; rank = 1; }
+      // two exact dates inside one run: a stub and the programme that fills it
+      else if(same && datesCompatible(a.dateSeen, b.dateSeen)){
         why = "same title, " + Math.round(gap) + " days apart"; rank = 2; }
       // same title, far apart. Still worth showing — but say plainly what it
       // probably is, because merging these would delete a night he actually sat through.
-      else if(titleSame){
+      else if(same){
         const y = gap / 365.25;
         why = "same title, " + (y < 1.5 ? "about a year" : Math.round(y) + " years")
             + " apart \u2014 probably two productions";
@@ -1295,6 +1279,33 @@ function daysApart(a, b){
   const pb = b.length >= 10 ? b : b.length === 7 ? b + "-15" : b + "-07-01";
   return Math.abs((new Date(pa + "T00:00:00") - new Date(pb + "T00:00:00")) / 86400000);
 }
+/* ============ is this the same show? ============ */
+// Beyond one night a shared word or two is not enough: "Salonen Mahler" and
+// "Salonen Firebird" are different concerts, and three different silent films
+// all end their titles "San Francisco Silent Film Festival". Containment has to
+// earn it too -- a one-word title swallowed by a longer one is usually something
+// else (Manon inside Manon Lescaut, Bernstein inside "Gershwin and Bernstein",
+// an entry titled just "Theatre" inside every National Theatre night).
+function titleSame(x, y){
+  const a = normTitle(x), b = normTitle(y);
+  if(!a || !b) return false;
+  if(a === b) return true;
+  const s = a.length <= b.length ? a : b, l = a.length <= b.length ? b : a;
+  const words = s.split(" ").filter(w => w.length > 2).length;
+  return l.includes(s) && (words >= 2 || s.length >= 10);
+}
+
+// How far apart two dates may sit and still be one production. A programme
+// often prints the month it went to press, or nothing but the year, while the
+// ticket was for a night weeks later -- so the tolerance follows the precision
+// of whichever date is vaguer, rather than being one flat number.
+function datesCompatible(a, b){
+  if(!a || !b) return true;                                   // nothing to contradict
+  if(a.length === 4 || b.length === 4) return a.slice(0,4) === b.slice(0,4);
+  if(a.length === 7 || b.length === 7) return daysApart(a, b) <= 60;  // ~2 months either side
+  return daysApart(a, b) <= 120;                              // both exact: within a run
+}
+
 function findExisting(draft){
   const dv = normVenue(draft.venue);
   const cands = [];
@@ -1306,7 +1317,12 @@ function findExisting(draft){
     const alike = titleAlike(e.title, draft.title);
     // A concert billed by conductor on the calendar and by programme on the night
     // shares almost no words — the date and the hall are what identify it.
-    if(alike && gap <= 21) cands.push({ e, gap, by: "title" });
+    // 21 days used to be the whole rule, which filed a second Rhinoceros when the
+    // programme said May and the ticket said June. Same tolerance as the duplicate
+    // finder now, so a scan offers the merge instead of quietly making a twin.
+    if(alike && gap <= 7) cands.push({ e, gap, by: "title" });
+    else if(titleSame(e.title, draft.title) && datesCompatible(e.dateSeen, draft.dateSeen))
+      cands.push({ e, gap, by: "title" });
     else if(sameVenue && gap === 0 && draft.dateSeen && draft.dateSeen.length >= 10
             && e.dateSeen && e.dateSeen.length >= 10) cands.push({ e, gap, by: "night" });
   });
