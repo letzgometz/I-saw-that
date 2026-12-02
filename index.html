@@ -258,9 +258,10 @@ const S = {
   openId: null, openPages: null, query: "", lightbox: null, backupText: "", pasteText: "",
   busy: false, adding: false, moving: false, error: "", toast: "", syncing: false,
   cfg: { key:"", model:"claude-sonnet-5" }, keyDraft: null, modelDraft: null, pageTarget: "tray",
+  dead: false,
   kindFilter: "All", sort: "new", mergeWith: null, mergeChecked: false, busyNote: "", lastSkipped: null, dupDismissed: {}, selectMode: false, picked: {}, dupLoose: false
 };
-let db = null, auth = null, unsub = null, unsubCfg = null, toastTimer = null;
+let db = null, auth = null, unsub = null, unsubCfg = null, toastTimer = null, replayed = false;
 
 function say(msg){ S.toast = msg; render();
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { S.toast = ""; render(); }, 4000); }
@@ -274,6 +275,24 @@ function clean(o){ return JSON.parse(JSON.stringify(o)); } // Firestore rejects 
 const LK = { key: "cc:apikey", model: "cc:model", legacy: "cc:entries", legacyPages: "cc:pages:", moved: "cc:moved" };
 function lsGet(k){ try { return localStorage.getItem(k); } catch { return null; } }
 function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch { return false; } }
+/* ============ nothing typed is lost ============ */
+// Firestore is told to save, but iOS can suspend this page before that reaches
+// Google, and a suspended page loses the local store. So the record is written
+// here first and only cleared once Firestore confirms it. Program photographs
+// are too big for this store; the typed record is the part that can't be retyped.
+const UNSENT = "cc:unsent";
+function unsentPut(rec){ try { localStorage.setItem(UNSENT, JSON.stringify(rec)); } catch {} }
+function unsentGet(){ try { return JSON.parse(localStorage.getItem(UNSENT) || "null"); } catch { return null; } }
+function unsentClear(){ try { localStorage.removeItem(UNSENT); } catch {} }
+
+// After a suspend, Firestore's client has shut itself down and stays down:
+// every call fails the same way until the page is reloaded.
+function deadClient(err){
+  const m = String((err && (err.message || err.code)) || "").toLowerCase();
+  return m.includes("already been terminated") || m.includes("client has been terminated")
+      || m.includes("client has already been") || m.includes("indexeddb");
+}
+
 function apiKey(){ return (S.cfg.key || lsGet(LK.key) || "").trim(); }
 function apiModel(){ return (S.cfg.model || lsGet(LK.model) || "claude-sonnet-5").trim(); }
 function legacyLog(){
@@ -339,7 +358,7 @@ async function preparePage(file, i){
 }
 
 /* ============ reading a program ============ */
-const BUILD = "v24";
+const BUILD = "v25";
 const KINDS = ["Theatre", "Musical", "Opera", "Classical", "Jazz", "Cabaret", "Dance", "Other"];
 function kindOf(e){ return (e && KINDS.includes(e.kind)) ? e.kind : "Unsorted"; }
 
@@ -933,6 +952,16 @@ function render(){
     + '<span>' + BUILD + '</span></div>'
     + '<button class="lights" data-act="lights">' + (lightsDown ? "Raise the houselights" : "Dim the houselights") + '</button>'
     + '<div class="rule"></div>';
+  if(S.dead){
+    const held = unsentGet();
+    head += '<div class="notice"><div class="row"><span>'
+      + 'This page lost its connection to the shared log \u2014 phones do this when an app has '
+      + 'sat in the background a while. '
+      + (held ? 'Your change to <b>'+esc(held.title)+'</b> is saved here on this device and files '
+              + 'itself as soon as you reconnect.'
+             : 'Nothing has been lost. Reconnect to carry on.')
+      + '</span><button class="btn sm" data-act="reconnect">Reconnect</button></div></div>';
+  }
   if(S.error) head += '<div class="notice"><div class="row"><span>'+esc(S.error)+'</span><button class="btn sm ghost" data-act="clearerr">Dismiss</button></div></div>';
   if(S.toast) head += '<div class="toast">'+esc(S.toast)+'</div>';
   if(S.busyNote) head += '<div class="toast"><span class="spin">\u25E0</span> '+esc(S.busyNote)+'</div>';
@@ -1098,11 +1127,41 @@ function saveDraft(){
   };
   if(!isNew) rec.editedBy = firstName(S.user);
   const pages = d.pagesNew ? (d.pageViews || []) : null;
+  unsentPut(rec);                       // on disk before it is sent anywhere
+  const held = d;                       // and still in hand if the send fails
   S.draft = null; S.tab = "log";
   say(rec.title + (isNew ? " filed" : " updated"));
   // Firestore shows the change locally at once and syncs in the background, even offline.
   writeShow(rec, pages)
-    .catch(err => fail("That change did not reach the shared log: " + (err.message || err.code)));
+    .then(() => unsentClear())
+    .catch(err => saveFailed(err, held, rec));
+}
+
+// A save that didn't land hands the entry back rather than quietly dropping it.
+function saveFailed(err, draft, rec){
+  S.draft = draft; S.tab = "add"; S.mergeChecked = true;
+  if(deadClient(err)){
+    S.dead = true; S.error = "";
+  } else {
+    S.dead = false;
+    S.error = "That change did not reach the shared log \u2014 " + (err.message || err.code)
+      + ". Nothing was lost: the entry is back below. Try Save again.";
+  }
+  render();
+}
+
+// Whatever happened last time — failed write, closed tab, phone killing the page —
+// anything still unsent goes up as soon as the log is open.
+async function replayUnsent(){
+  const rec = unsentGet();
+  if(!rec || !rec.id) return;
+  const live = S.entries.find(e => e.id === rec.id);
+  if(live && (live.updatedAt || 0) >= (rec.updatedAt || 0)) return unsentClear();
+  try {
+    await writeShow(rec, null);
+    unsentClear();
+    say("Filed the change to " + rec.title + " that didn\u2019t get through last time.");
+  } catch(err){ if(deadClient(err)) { S.dead = true; render(); } }
 }
 
 async function buildBackup(withPages){
@@ -1254,6 +1313,7 @@ async function handleClick(ev){
     return render();
   }
   if(act==="clearerr"){ S.error = ""; return render(); }
+  if(act==="reconnect"){ location.reload(); return; }
   if(act==="open"){
     pushView(); S.openId = arg; S.openPages = null; render();
     try { S.openPages = await loadPages(arg); } catch { S.openPages = []; }
@@ -1490,6 +1550,7 @@ else {
     if (unsub) { unsub(); unsub = null; }
     if (unsubCfg) { unsubCfg(); unsubCfg = null; }
     S.user = user; S.entries = []; S.openId = null; S.draft = null;
+    replayed = false;
     if (!user) { S.phase = "signin"; return render(); }
     S.phase = "loading"; render();
 
@@ -1508,8 +1569,10 @@ else {
       S.phase = "app";
       // don't yank a form out from under someone mid-edit
       if (!(S.tab === "add" && S.draft) && !(S.tab === "season" && (S.keyDraft !== null || S.modelDraft !== null))) render();
+      if (!replayed) { replayed = true; replayUnsent(); }
     }, err => {
-      if (err.code === "permission-denied") { S.phase = "denied"; render(); }
+      if (deadClient(err)) { S.dead = true; S.phase = "app"; render(); }
+      else if (err.code === "permission-denied") { S.phase = "denied"; render(); }
       else { S.phase = "app"; fail("Could not open the shared log: " + (err.message || err.code)); }
     });
   });
