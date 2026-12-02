@@ -194,11 +194,12 @@ def patch(path):
   }"""); n += 1
 
     # read them back at startup
-    old = '    S.cfg = { key: lsGet(LK.key) || "", model: lsGet(LK.model) || "claude-sonnet-5" };'
-    assert old in s, "startup"
-    s = s.replace(old, old + """
-    try { S.dupDismissed = Object.fromEntries((JSON.parse(lsGet(LK.dupKeep) || "[]")).map(k => [k, true])); }
-    catch { S.dupDismissed = {}; }"""); n += 1
+    # the two builds set this up in different functions, so match it by shape
+    m = re.search(r'^([ \t]*)S\.cfg = \{ key: lsGet\(LK\.key\).*$', s, re.M)
+    assert m, "startup"
+    ind = m.group(1)
+    s = s[:m.end()] + "\n" + ind + 'try { S.dupDismissed = Object.fromEntries((JSON.parse(lsGet(LK.dupKeep) || "[]")).map(k => [k, true])); }\n' \
+       + ind + "catch { S.dupDismissed = {}; }" + s[m.end():]; n += 1
 
     # and a way back if he dismisses one by mistake
     old = """  } else if(S.dupLoose){
