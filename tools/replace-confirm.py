@@ -191,6 +191,29 @@ def patch(path):
         say("Removed " + ids.length + " show" + (ids.length===1?"":"s"));
       });'''); n += 1
 
+    # the multi-user build has one of its own, on leaving a shared log
+    leave = """  if(act==="leavelog"){
+    if(!confirm("Leave this log? The shows stay with whoever else is in it, and you will need a new invitation to come back.")) return;
+    try {
+      await leaveLog();"""
+    if leave in s:
+        s = s.replace(leave, """  if(act==="leavelog"){
+    return ask("Leave this log?",
+      "The shows stay with whoever else is in it, and you will need a new invitation to come back.",
+      "Leave it", async () => {
+    try {
+      await leaveLog();"""); n += 1
+        tail = """      S.phase = "setup"; S.logId = null; S.log = null; S.members = []; S.entries = [];
+      return render();
+    } catch(err){ return fail("Could not leave: " + (err.message || err.code)); }
+  }"""
+        assert tail in s, "leavelog tail"
+        s = s.replace(tail, """      S.phase = "setup"; S.logId = null; S.log = null; S.members = []; S.entries = [];
+      return render();
+    } catch(err){ return fail("Could not leave: " + (err.message || err.code)); }
+      });
+  }"""); n += 1
+
     assert 'confirm("' not in s, "a native confirm call survived"
     open(path, 'w').write(s)
     print(f"  {path}: {n} edits applied, 0 native confirms left")
