@@ -93,7 +93,7 @@ function seedSandbox(SEED){
 
 BANNER = '''  head += '<div class="notice" style="border-color:var(--brass)"><div class="row"><span>'
     + '<b>Sandbox.</b> Saved in this browser only \\u2014 nothing is shared or sent anywhere, so add, '
-    + 'merge and delete freely. Reading programmes from photos needs your own Anthropic key, under Season.'
+    + 'merge and delete freely. Photograph a programme and it will read it; a few a day are on the house.'
     + '</span><button class="btn sm ghost" data-act="resetsandbox">Start over</button></div></div>';
 '''
 
@@ -134,7 +134,7 @@ SEED = [
 ]
 
 
-def build(src_path, out_path):
+def build(src_path, out_path, proxy=None):
     s = open(src_path).read()
 
     # 1. the three Firebase imports become a store that lives in the browser
@@ -169,8 +169,60 @@ def build(src_path, out_path):
     s = s.replace("That change did not reach the shared log \\u2014 ", "That change did not save \\u2014 ")
     s = s.replace("A shared log of every show you have seen. Sign in to open it.",
                   "A log of every show you have seen.")
+    s = s.replace("No key saved yet \u2014 scanning is off, but typing shows in works.",
+                  "No key needed \u2014 a few programme reads a day are on the house. Add your own key to scan without limit.")
 
-    # 7. starting over, and no sign-out to offer
+    # 7. scanning goes through the proxy, which holds the key
+    old = '''async function readProgram(images){
+  const key = apiKey();
+  if(!key) throw new Error("Add a Claude API key in Season \u2192 Settings, or type the show in by hand.");'''
+    assert old in s, "readProgram"
+    s = s.replace(old, '''// The sandbox can read programmes without anybody setting up an account: the
+// request goes to a small proxy that holds the key and rations it. Anyone who
+// puts their own key in under Season talks to Anthropic directly instead, and
+// is not rationed.
+const SCAN_PROXY = "PASTE-YOUR-WORKER-URL-HERE";   // see tools/scan-proxy-setup.md
+
+async function readProgram(images){
+  const key = apiKey();''')
+
+    old = '''  const res = await fetch("https://api.anthropic.com/v1/messages", {
+    method:"POST",
+    headers:{ "Content-Type":"application/json", "x-api-key":key, "anthropic-version":"2023-06-01",
+      "anthropic-dangerous-direct-browser-access":"true" },
+    body: JSON.stringify({ model:apiModel(), max_tokens:8000, messages:[{ role:"user", content }] })
+  });'''
+    assert old in s, "scan fetch"
+    s = s.replace(old, '''  const res = key
+    ? await fetch("https://api.anthropic.com/v1/messages", {
+        method:"POST",
+        headers:{ "Content-Type":"application/json", "x-api-key":key, "anthropic-version":"2023-06-01",
+          "anthropic-dangerous-direct-browser-access":"true" },
+        body: JSON.stringify({ model:apiModel(), max_tokens:8000, messages:[{ role:"user", content }] })
+      })
+    : await fetch(SCAN_PROXY, {
+        method:"POST",
+        headers:{ "Content-Type":"application/json" },
+        body: JSON.stringify({ max_tokens:8000, messages:[{ role:"user", content }] })
+      });''')
+
+    # the proxy speaks in sentences; show them rather than a status code
+    old = '''    throw new Error(res.status===401 ? "That Claude API key was refused. Check it in Season \u2192 Settings."
+      : res.status===402 ? "The Claude account needs credits \u2014 add them in the Claude Console."
+      : "The reader could not reach Claude (" + res.status + "). " + t.slice(0,120));'''
+    assert old in s, "scan errors"
+    s = s.replace(old, '''    let said = "";
+    try { said = (JSON.parse(t).error || {}).message || ""; } catch {}
+    throw new Error(said ? said
+      : res.status===401 ? "That Claude API key was refused. Check it in Season \u2192 Settings."
+      : res.status===402 ? "The Claude account needs credits \u2014 add them in the Claude Console."
+      : "The reader could not reach Claude (" + res.status + ").");''')
+
+    # the classifier is a second, smaller call; leave it to people with their own key
+    s = s.replace('Classifying uses the Claude API key \u2014 add one in Settings below.',
+                  'Sorting by kind uses your own Claude API key \u2014 add one in Settings below.')
+
+    # 8. starting over, and no sign-out to offer
     old = '  if(act==="signout"){ await signOut(auth); return; }'
     assert old in s, "signout"
     s = s.replace(old, '''  if(act==="resetsandbox"){
@@ -185,7 +237,7 @@ def build(src_path, out_path):
     s = s.replace("""    + '<button class="btn ghost" data-act="signout">Sign out</button></div>';""",
                   "    + '</div>';")
 
-    # 8. a way to get a real one
+    # 9. a way to get a real one
     old = """  h += '<div class="hr"></div><div class="eyebrow">Restore into the shared log</div>'"""
     assert old in s, "restore heading"
     s = s.replace(old, """  h += '<div class="hr"></div><div class="eyebrow">Want one of your own?</div>'
@@ -196,11 +248,14 @@ def build(src_path, out_path):
 
     s = re.sub(r'const BUILD = "v(\d+)";', lambda m: 'const BUILD = "v%s sandbox";' % m.group(1), s)
 
+    if proxy:
+        s = s.replace('"PASTE-YOUR-WORKER-URL-HERE"', '"' + proxy + '"')
     open(out_path, "w").write(s)
     assert "gstatic.com/firebasejs" not in s, "a Firebase import survived"
     assert "i-saw-that-69d03" not in s, "the project id survived"
     assert "AIzaSy" not in s, "an API key survived"
     print(f"  wrote {out_path}: no Firebase, no project, no keys, {len(SEED)} sample shows")
+    print("  scan proxy: " + (proxy if proxy else "NOT SET \u2014 rerun with the Worker URL as the third argument"))
 
 
-build(sys.argv[1], sys.argv[2])
+build(sys.argv[1], sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None)
