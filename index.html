@@ -464,7 +464,7 @@ async function preparePage(file, i){
 }
 
 /* ============ reading a program ============ */
-const BUILD = "v31";
+const BUILD = "v32";
 const KINDS = ["Theatre", "Musical", "Opera", "Classical", "Jazz", "Cabaret", "Dance", "Other"];
 function kindOf(e){ return (e && KINDS.includes(e.kind)) ? e.kind : "Unsorted"; }
 
@@ -494,22 +494,39 @@ function repairJson(text){
 
 let lastReadTruncated = false;
 
+// A tester should be able to photograph a programme on the first evening, without
+// an Anthropic account of their own. With no key of their own the request goes to
+// a small proxy that holds one and rations it; with a key, straight to Anthropic
+// and no rationing. See tools/scan-proxy-setup.md.
+const SCAN_PROXY = "PASTE-YOUR-WORKER-URL-HERE";
+
 async function readProgram(images){
   const key = apiKey();
-  if(!key) throw new Error("Add a Claude API key in Season → Settings, or type the show in by hand.");
+  if(!key && SCAN_PROXY.startsWith("PASTE"))
+    throw new Error("Shared reading is not switched on yet. Add your own Claude API key "
+      + "in Season → Settings, or type the show in by hand.");
   const content = images.map(d => ({ type:"image", source:{ type:"base64", media_type:"image/jpeg", data:d.split(",")[1] } }));
   content.push({ type:"text", text:PROMPT });
-  const res = await fetch("https://api.anthropic.com/v1/messages", {
-    method:"POST",
-    headers:{ "Content-Type":"application/json", "x-api-key":key, "anthropic-version":"2023-06-01",
-      "anthropic-dangerous-direct-browser-access":"true" },
-    body: JSON.stringify({ model:apiModel(), max_tokens:8000, messages:[{ role:"user", content }] })
-  });
+  const res = key
+    ? await fetch("https://api.anthropic.com/v1/messages", {
+        method:"POST",
+        headers:{ "Content-Type":"application/json", "x-api-key":key, "anthropic-version":"2023-06-01",
+          "anthropic-dangerous-direct-browser-access":"true" },
+        body: JSON.stringify({ model:apiModel(), max_tokens:8000, messages:[{ role:"user", content }] })
+      })
+    : await fetch(SCAN_PROXY, {
+        method:"POST",
+        headers:{ "Content-Type":"application/json" },
+        body: JSON.stringify({ max_tokens:8000, messages:[{ role:"user", content }] })
+      });
   if(!res.ok){
     const t = await res.text();
-    throw new Error(res.status===401 ? "That Claude API key was refused. Check it in Season → Settings."
+    let said = "";
+    try { said = (JSON.parse(t).error || {}).message || ""; } catch {}
+    throw new Error(said ? said
+      : res.status===401 ? "That Claude API key was refused. Check it in Season → Settings."
       : res.status===402 ? "The Claude account needs credits — add them in the Claude Console."
-      : "The reader could not reach Claude (" + res.status + "). " + t.slice(0,120));
+      : "The reader could not reach Claude (" + res.status + ").");
   }
   const data = await res.json();
   const text = (data.content||[]).filter(b => b.type==="text").map(b => b.text).join("\n");
@@ -1141,7 +1158,7 @@ function viewSeason(){
   h += '<div class="hr"></div><div class="eyebrow">Settings</div>'
     + '<p class="small muted" style="margin-top:0">Reading playbills uses a Claude API key, billed to that Anthropic account. It is stored in your shared database, so you enter it once and it works on every device for both of you.</p>'
     + '<p class="small" style="color:'+(apiKey()?'var(--brass)':'var(--muted)')+'">'
-    + (apiKey() ? 'A key is saved, ending ' + esc(apiKey().slice(-6)) + '.' : 'No key saved yet — scanning is off, but typing shows in works.') + '</p>'
+    + (apiKey() ? 'A key is saved, ending ' + esc(apiKey().slice(-6)) + '.' : 'No key of your own — a few programme reads a day are shared between testers. Add a key to read without limit.') + '</p>'
     + '<label><span>Claude API key</span><input type="text" data-field="apikey" placeholder="sk-ant-..." autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" value="'+esc(S.keyDraft === null ? apiKey() : S.keyDraft)+'"></label>'
     + '<label><span>Model</span><input type="text" data-field="model" autocapitalize="off" autocorrect="off" spellcheck="false" value="'+esc(S.modelDraft === null ? apiModel() : S.modelDraft)+'"></label>'
     + '<button class="btn" data-act="savekey">Save key for both of us</button>'
