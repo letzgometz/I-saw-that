@@ -467,7 +467,7 @@ async function preparePage(file, i){
 }
 
 /* ============ reading a program ============ */
-const BUILD = "v35";
+const BUILD = "v36";
 const KINDS = ["Theatre", "Musical", "Opera", "Classical", "Jazz", "Cabaret", "Dance", "Other"];
 function kindOf(e){ return (e && KINDS.includes(e.kind)) ? e.kind : "Unsorted"; }
 
@@ -1210,7 +1210,14 @@ function render(){
   const field = a && a.getAttribute ? a.getAttribute("data-field") : null;
   let sel = null; try { sel = field ? [a.selectionStart, a.selectionEnd] : null; } catch {}
 
-  if (S.phase !== "app") { app.innerHTML = viewGate(); return; }
+  // The build number belongs on every screen, not just the log. Without it,
+  // "it still does not work" and "you are looking at yesterday's copy" are
+  // indistinguishable, which cost an afternoon.
+  if (S.phase !== "app") {
+    app.innerHTML = viewGate()
+      + '<p class="tiny muted" style="text-align:center;margin:26px 0 0">' + BUILD + '</p>';
+    return;
+  }
 
   let body = "";
   if(S.openId && S.tab==="log") body = viewDetail();
