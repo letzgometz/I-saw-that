@@ -329,17 +329,20 @@ function memberDoc(logId, uid){ return doc(db, "logs", logId, "members", uid); }
 
 async function createLog(name){
   const id = newLogId();
-  const b = writeBatch(db);
-  b.set(doc(db, "logs", id), {
+  // These cannot go in one batch. The rule that lets you enrol yourself as
+  // founder proves it by reading the log and checking you created it, and
+  // security rules evaluate get() against the database as it stood before the
+  // request -- so a log created in the same batch is invisible to it and the
+  // membership is denied. Write the log first, wait, then the rest.
+  await setDoc(doc(db, "logs", id), {
     id, name: name || ((firstName(S.user) || "My") + "'s log"),
     createdBy: S.user.uid, createdAt: Date.now()
   });
-  b.set(memberDoc(id, S.user.uid), {
+  await setDoc(memberDoc(id, S.user.uid), {
     uid: S.user.uid, name: firstName(S.user) || S.user.email,
     email: S.user.email, joinedAt: Date.now(), founder: true
   });
-  b.set(userDoc(S.user.uid), { uid:S.user.uid, email:S.user.email, logId:id, updatedAt:Date.now() });
-  await b.commit();
+  await setDoc(userDoc(S.user.uid), { uid:S.user.uid, email:S.user.email, logId:id, updatedAt:Date.now() });
   return id;
 }
 
@@ -464,7 +467,7 @@ async function preparePage(file, i){
 }
 
 /* ============ reading a program ============ */
-const BUILD = "v34";
+const BUILD = "v35";
 const KINDS = ["Theatre", "Musical", "Opera", "Classical", "Jazz", "Cabaret", "Dance", "Other"];
 function kindOf(e){ return (e && KINDS.includes(e.kind)) ? e.kind : "Unsorted"; }
 
@@ -692,6 +695,12 @@ function viewSetup(){
     + 'autocapitalize="characters" autocorrect="off" spellcheck="false" value="' + esc(S.joinCode || "") + '"></label>'
     + '<button class="btn ghost" data-act="setupjoin"' + (S.busyNote ? ' disabled' : '') + '>Join that log</button>'
     + '</div>';
+
+  // Anything that goes wrong here used to happen in silence, which made the
+  // button look dead. Say it, on the screen the person is actually looking at.
+  if (S.error) h += '<div class="notice" style="margin-top:16px"><div class="row">'
+    + '<span>' + esc(S.error) + '</span>'
+    + '<button class="btn sm ghost" data-act="clearerr">Dismiss</button></div></div>';
 
   h += '<button class="btn ghost" style="margin-top:16px" data-act="signout">Sign out</button></div>';
   return h;
