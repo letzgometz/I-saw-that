@@ -1236,8 +1236,7 @@ function render(){
 
   const lightsDown = document.documentElement.getAttribute("data-lights") === "down";
   let head = '<div class="marquee"><span>I Saw That</span></div>'
-    + '<div style="background:var(--brass);color:var(--house);text-align:center;padding:6px 10px;margin:0 -20px 10px;font-size:13px">'
-    + 'TEST VERSION \u2014 your live log is untouched at /I-saw-that/</div>'
+    + '<div style="background:var(--brass);color:var(--house);text-align:center;padding:5px 10px;margin:0 -20px 10px;font-size:12px;letter-spacing:.14em;text-transform:uppercase">Test version</div>'
     + '<div class="colophon">'
     + '<span>' + S.entries.length + (S.entries.length===1 ? " performance" : " performances") + '</span>'
     + '<span>' + esc((S.log && S.log.name) || "my log") + '</span>'
