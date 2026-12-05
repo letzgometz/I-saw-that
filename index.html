@@ -361,7 +361,7 @@ async function preparePage(file, i){
 }
 
 /* ============ reading a program ============ */
-const BUILD = "v31";
+const BUILD = "v33";
 const KINDS = ["Theatre", "Musical", "Opera", "Classical", "Jazz", "Cabaret", "Dance", "Other"];
 function kindOf(e){ return (e && KINDS.includes(e.kind)) ? e.kind : "Unsorted"; }
 
@@ -404,9 +404,16 @@ async function readProgram(images){
   });
   if(!res.ok){
     const t = await res.text();
+    let said = "";
+    try { said = (JSON.parse(t).error || {}).message || ""; } catch {}
+    // An empty account answers 400, not 402, so the status alone does not pick out
+    // the one failure with an obvious remedy. Go by what it says.
+    if(res.status === 402 || /credit balance is too low/i.test(said))
+      throw new Error("The Claude account has run out of credits, so programmes cannot be read "
+        + "until it is topped up — console.anthropic.com, under Settings → Billing. "
+        + "Everything else in the log works as normal, and you can still type this one in.");
     throw new Error(res.status===401 ? "That Claude API key was refused. Check it in Season → Settings."
-      : res.status===402 ? "The Claude account needs credits — add them in the Claude Console."
-      : "The reader could not reach Claude (" + res.status + "). " + t.slice(0,120));
+      : said || "The reader could not reach Claude (" + res.status + ").");
   }
   const data = await res.json();
   const text = (data.content||[]).filter(b => b.type==="text").map(b => b.text).join("\n");
