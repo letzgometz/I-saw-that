@@ -185,6 +185,17 @@
   .impressions p:last-child{margin-bottom:0}
   .wrote{position:absolute;right:2px;top:12px;font-family:var(--display);font-size:30px;
     line-height:1;color:var(--brassDim);opacity:.55}
+  .guidecard{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;
+    background:var(--stock);border:1px solid var(--brassDim);border-left:3px solid var(--brass);
+    padding:14px 16px;margin:0 0 16px;font-size:15px;line-height:1.5}
+  .guidecard a{color:var(--brass)}
+  .guidecard .btn{margin:0;flex:0 0 auto;width:auto;padding:7px 12px}
+  details.adv{margin-top:6px}
+  details.adv > summary{cursor:pointer;font-family:var(--display);font-size:15px;
+    color:var(--muted);padding:8px 0;list-style:none}
+  details.adv > summary::-webkit-details-marker{display:none}
+  details.adv > summary::before{content:"\u203A  ";display:inline-block;transition:transform .15s}
+  details.adv[open] > summary::before{transform:rotate(90deg)}
   .hr{height:0;border-top:1px solid var(--line);margin:18px 0}
   .orn{text-align:center;color:var(--muted);font-size:18px;line-height:1;margin:20px 0 16px;
     font-family:var(--display)}
@@ -471,7 +482,7 @@ async function preparePage(file, i){
 }
 
 /* ============ reading a program ============ */
-const BUILD = "v39";
+const BUILD = "v40";
 const KINDS = ["Theatre", "Musical", "Opera", "Classical", "Jazz", "Cabaret", "Dance", "Other"];
 function kindOf(e){ return (e && KINDS.includes(e.kind)) ? e.kind : "Unsorted"; }
 
@@ -740,6 +751,13 @@ function viewLog(){
   const list = visibleLog();
 
   let h = "";
+  // A new tester lands here. The guide was linked from inside Stats, which is the
+  // last place anybody looks, so it goes at the top of the log instead -- with a
+  // way to put it away, because a banner that never leaves becomes furniture.
+  if (!lsGet("cc:guideread")) h += '<div class="guidecard">'
+    + '<div><b>New here?</b> <a href="guide.html">Read the short guide</a> \u2014 what to try, '
+    + 'what is already known to be rough, and where to send a bug.</div>'
+    + '<button class="btn sm ghost" data-act="guideread">Hide</button></div>';
   const legacy = legacyLog();
   if (legacy) h += '<div class="notice">This browser still holds '+legacy.length+' show'+(legacy.length===1?"":"s")
     + ' from the earlier, unshared version. <button class="btn sm" style="margin-top:10px" data-act="movelegacy"'
@@ -1180,15 +1198,22 @@ function viewSeason(){
       + (S.busyNote ? ' disabled' : '') + '>Invite someone to share this log</button>';
   }
 
-  h += '<div class="hr"></div><div class="eyebrow">Settings</div>'
-    + '<p class="small muted" style="margin-top:0">Reading playbills uses a Claude API key, billed to that Anthropic account. It is stored in your shared database, so you enter it once and it works on every device for both of you.</p>'
+  // Nobody needs a key to use this: programme reading runs on the shared
+  // allowance. The field stays reachable, because the message shown when the
+  // allowance runs out sends people here \u2014 but folded, not in the way.
+  h += '<div class="hr"></div><div class="eyebrow">Your account</div>'
+    + '<p class="small muted" style="margin-top:0">Signed in as ' + esc(S.user && S.user.email) + '.</p>'
+    + '<button class="btn ghost" data-act="signout">Sign out</button>'
+    + '<details class="adv"><summary>Read programmes without a daily limit</summary>'
+    + '<p class="small muted">Programme reading is shared between testers, with a few each per day. '
+    + 'If you run out and would rather not wait, you can put in your own Claude API key from '
+    + 'console.anthropic.com and read as much as you like, billed to you.</p>'
     + '<p class="small" style="color:'+(apiKey()?'var(--brass)':'var(--muted)')+'">'
-    + (apiKey() ? 'A key is saved, ending ' + esc(apiKey().slice(-6)) + '.' : 'No key of your own — a few programme reads a day are shared between testers. Add a key to read without limit.') + '</p>'
+    + (apiKey() ? 'Your own key is saved, ending ' + esc(apiKey().slice(-6)) + '.' : 'No key of your own \u2014 using the shared allowance.') + '</p>'
     + '<label><span>Claude API key</span><input type="text" data-field="apikey" placeholder="sk-ant-..." autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" value="'+esc(S.keyDraft === null ? apiKey() : S.keyDraft)+'"></label>'
     + '<label><span>Model</span><input type="text" data-field="model" autocapitalize="off" autocorrect="off" spellcheck="false" value="'+esc(S.modelDraft === null ? apiModel() : S.modelDraft)+'"></label>'
-    + '<button class="btn" data-act="savekey">Save key for both of us</button>'
-    + '<p class="tiny muted" style="margin-top:14px">Signed in as '+esc(S.user && S.user.email)+'</p>'
-    + '<button class="btn ghost" data-act="signout">Sign out</button></div>';
+    + '<button class="btn" data-act="savekey">Save this key</button>'
+    + '</details></div>';
   return h;
 }
 
@@ -1258,7 +1283,7 @@ function render(){
   if(S.toast) head += '<div class="toast">'+esc(S.toast)+'</div>';
   if(S.busyNote) head += '<div class="toast"><span class="spin">\u25E0</span> '+esc(S.busyNote)+'</div>';
   if(S.tab === "season") head += '<p class="tiny muted" style="text-align:right;margin:-8px 0 10px">build ' + BUILD + '</p>';
-  const tabs = [["log","The log"],["add","Add a show"],["season","Season"]].map(t =>
+  const tabs = [["log","The log"],["add","Add a show"],["season","Stats"]].map(t =>
     '<button class="tab'+(S.tab===t[0]?" on":"")+'" data-act="tab:'+t[0]+'">'+t[1]+'</button>').join("");
   const light = S.lightbox ? '<div class="lightbox" data-act="closelight"><img src="'+S.lightbox+'" alt="Program page"></div>' : "";
   const asking = S.ask ? viewAsk() : "";
@@ -1762,6 +1787,7 @@ async function handleClick(ev){
     return render();
   }
   if(act==="clearerr"){ S.error = ""; return render(); }
+  if(act==="guideread"){ lsSet("cc:guideread", "1"); return render(); }
   if(act==="reconnect"){ location.reload(); return; }
   if(act==="open"){
     pushView(); S.openId = arg; S.openPages = null; render();
