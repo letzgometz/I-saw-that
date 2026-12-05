@@ -439,13 +439,32 @@ function inferFromPrinted(text){
   return i > -1 ? years[0] + "-" + String(i + 1).padStart(2, "0") : years[0];
 }
 
+// A date is only worth keeping if it parses. The programme reader can hand back
+// "2015-00" for "the year is known, the month is not", and an unchecked month
+// becomes an Invalid Date that renders as "undefined 2015" and compares as NaN.
+// Anything that does not describe a real day is cut back to the part that does.
+function cleanDate(v){
+  if(!v) return "";
+  const m = /^(\d{4})(?:-(\d{1,2}))?(?:-(\d{1,2}))?/.exec(String(v).trim());
+  if(!m) return "";
+  const y = +m[1];
+  if(y < 1800 || y > 2200) return "";
+  const mo = m[2] ? +m[2] : 0;
+  if(mo < 1 || mo > 12) return String(y);
+  const mm = String(mo).padStart(2, "0");
+  const da = m[3] ? +m[3] : 0;
+  if(da < 1 || da > new Date(y, mo, 0).getDate()) return y + "-" + mm;
+  return y + "-" + mm + "-" + String(da).padStart(2, "0");
+}
+
 function precisionOf(v){ if(!v) return null; if(v.length>=10) return "day"; if(v.length===7) return "month"; return "year"; }
 function fmtDate(v){
   const p = precisionOf(v); if(!p) return "Date not recorded";
-  const a = v.split("-");
-  if(p==="year") return a[0];
-  if(p==="month") return MONTHS[+a[1]-1] + " " + a[0];
-  return MONTHS[+a[1]-1] + " " + (+a[2]) + ", " + a[0];
+  const a = v.split("-"), mon = MONTHS[+a[1]-1];
+  if(p==="year" || !mon) return a[0];          // a month we cannot name is no month
+  if(p==="month") return mon + " " + a[0];
+  const day = +a[2];
+  return mon + " " + (day || 1) + ", " + a[0];
 }
 function stubParts(v){
   const p = precisionOf(v);
@@ -482,7 +501,7 @@ async function preparePage(file, i){
 }
 
 /* ============ reading a program ============ */
-const BUILD = "v40-test";
+const BUILD = "v41-test";
 const KINDS = ["Theatre", "Musical", "Opera", "Classical", "Jazz", "Cabaret", "Dance", "Other"];
 function kindOf(e){ return (e && KINDS.includes(e.kind)) ? e.kind : "Unsorted"; }
 
@@ -1016,7 +1035,9 @@ function findDuplicatePairs(loose){
       // probably is, because merging these would delete a night he actually sat through.
       else if(same){
         const y = gap / 365.25;
-        why = "same title, " + (y < 1.5 ? "about a year" : Math.round(y) + " years")
+        why = (!a.dateSeen || !b.dateSeen)
+          ? "same title, and one of them has no date"
+          : "same title, " + (y < 1.5 ? "about a year" : Math.round(y) + " years")
             + " apart \u2014 probably two productions";
         strong = false; rank = 5; }
       // different titles for the same night in the same theatre
@@ -1330,7 +1351,7 @@ function newDraft(base){
   return {
     id: base.id || newId(), title: base.title||"", kind: base.kind || "Theatre",
     director: base.director || directorFrom(base.creatives), company: base.company||"", venue: base.venue||"",
-    city: base.city||"", dateSeen: ds, datePrecision: precisionOf(ds) || base.datePrecision || "day",
+    city: base.city||"", dateSeen: cleanDate(ds), datePrecision: precisionOf(cleanDate(ds)) || base.datePrecision || "day",
     dateInfo: base.dateInfo || { exact:"", rangeStart:"", rangeEnd:"", printed:"" },
     creativesText: (base.creatives||[]).map(c => (c.role ? c.role + ": " : "") + c.name).join("\n"),
     castText: castToText(base.cast), understudyText: castToText(base.understudies), notes: base.notes||"",
@@ -1400,7 +1421,8 @@ function daysApart(a, b){
   if(!a || !b) return 9999;
   const pa = a.length >= 10 ? a : a.length === 7 ? a + "-15" : a + "-07-01";
   const pb = b.length >= 10 ? b : b.length === 7 ? b + "-15" : b + "-07-01";
-  return Math.abs((new Date(pa + "T00:00:00") - new Date(pb + "T00:00:00")) / 86400000);
+  const d = Math.abs((new Date(pa + "T00:00:00") - new Date(pb + "T00:00:00")) / 86400000);
+  return isFinite(d) ? d : 9999;   // an unparseable date is not close to anything
 }
 /* ============ is this the same show? ============ */
 // Beyond one night a shared word or two is not enough: "Salonen Mahler" and
@@ -1512,6 +1534,24 @@ function houseFor(rec){
 
 // The existing log, brought into line once. Only entries that would actually
 // change are written, so this is a no-op on every load after the first.
+// Dates already stored before cleanDate existed. Only the malformed ones are
+// written, so this is a no-op on every load after the first.
+async function tidyDates(){
+  const fix = [];
+  for(const e of S.entries){
+    const good = cleanDate(e.dateSeen);
+    if(good !== (e.dateSeen || "")) fix.push(Object.assign({}, e,
+      { dateSeen: good, datePrecision: precisionOf(good) || "" }));
+  }
+  if(!fix.length) return;
+  try {
+    const b = writeBatch(db);
+    fix.forEach(r => b.set(showDoc(r.id), clean(r)));
+    await b.commit();
+    say("Tidied the date on " + fix.length + (fix.length === 1 ? " entry." : " entries."));
+  } catch(err){ if(deadClient(err)) { S.dead = true; render(); } }
+}
+
 async function tidyHouses(){
   const fix = [];
   for(const e of S.entries){
@@ -1541,7 +1581,7 @@ function saveDraft(){
   const rec = {
     id:d.id, title:d.title.trim(), kind:d.kind || "Theatre", director:(d.director||"").trim(),
     company:d.company, venue:d.venue, city:d.city,
-    dateSeen:d.dateSeen, datePrecision:precisionOf(d.dateSeen) || d.datePrecision,
+    dateSeen:cleanDate(d.dateSeen), datePrecision:precisionOf(cleanDate(d.dateSeen)) || d.datePrecision,
     dateInfo:d.dateInfo, creatives:textToCreatives(d.creativesText), cast:textToCast(d.castText),
     understudies:textToCast(d.understudyText), notes:d.notes, impressions:(d.impressions||"").trim(),
     pageCount:(d.pageViews||[]).length, savedAt:d.savedAt || Date.now(), updatedAt:Date.now(),
@@ -2117,7 +2157,7 @@ function openLog(logId){
     S.syncing = snap.metadata.hasPendingWrites;
     S.phase = "app";
     if (!(S.tab === "add" && S.draft) && !(S.tab === "season" && (S.keyDraft !== null || S.modelDraft !== null))) render();
-    if (!replayed) { replayed = true; replayUnsent(); tidyHouses(); }
+    if (!replayed) { replayed = true; replayUnsent(); tidyHouses(); tidyDates(); }
   }, err => {
     if (deadClient(err)) { S.dead = true; S.phase = "app"; return render(); }
     if (err.code === "permission-denied") { S.phase = "denied"; render(); }
