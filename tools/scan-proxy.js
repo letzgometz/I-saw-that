@@ -9,15 +9,15 @@
 
    Three things keep the bill bounded:
      - only requests from the sandbox's own address are served
-     - each visitor gets a few scans a day
-     - everybody together gets a few dozen a day, after which it
+     - each visitor gets ten scans a day
+     - everybody together gets a hundred a day, after which it
        politely stops until tomorrow
    The caller does not get to choose the model or the token ceiling.
    ============================================================ */
 
 const ALLOWED   = ["https://letzgometz.github.io"];
-const PER_IP    = 5;                  // scans per visitor per day
-const PER_DAY   = 50;                 // scans for everyone, per day
+const PER_IP    = 10;                 // scans per visitor per day
+const PER_DAY   = 100;                // scans for everyone, per day
 const MAX_BODY  = 6 * 1024 * 1024;    // a handful of programme photos
 const MAX_TOK   = 8000;
 const KEEP      = 172800;             // counters expire after two days

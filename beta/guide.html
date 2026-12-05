@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>I Saw That — Beta Testers</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,400;6..96,700;6..96,900&family=Archivo:wght@400;450;600&display=swap" rel="stylesheet">
+<style>
+  /* Playbill: cream stock, a yellow marquee band, Didone display, oxblood accent.
+     One column, read on a phone, same world as the app it documents. */
+  :root{
+    --house:#EFE9DC; --velvet:#E7DFCF; --line:#C7BCA6; --stock:#F6F1E6;
+    --ink:#171310; --inkDim:#3D352C; --muted:#6E6455;
+    --brass:#8C1D2A; --brassDim:#A84450; --marquee:#F2CE1B; --marqueeInk:#14110E;
+    --display:"Bodoni Moda", Didot, Georgia, serif;
+    --text:"Archivo", "Helvetica Neue", Arial, sans-serif;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+    --house:#14100F; --velvet:#1F1A18; --line:#3B322D; --stock:#1A1513;
+    --ink:#EFE7D9; --inkDim:#CFC4B2; --muted:#968B7C;
+    --brass:#CE5B62; --brassDim:#9E454C; color-scheme: dark; } }
+  :root[data-theme="dark"]{
+    --house:#14100F; --velvet:#1F1A18; --line:#3B322D; --stock:#1A1513;
+    --ink:#EFE7D9; --inkDim:#CFC4B2; --muted:#968B7C;
+    --brass:#CE5B62; --brassDim:#9E454C; color-scheme: dark; }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:var(--house);color:var(--ink);
+    font-family:var(--text);font-size:16.5px;line-height:1.6;-webkit-text-size-adjust:100%}
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+  .marquee{background:var(--marquee);color:var(--marqueeInk);border-bottom:3px solid #14110E;
+    text-align:center;padding:16px 16px 12px}
+  .marquee h1{font-family:var(--display);font-optical-sizing:none;font-variation-settings:"opsz" 11;
+    font-weight:900;margin:0;font-size:clamp(34px,11vw,62px);line-height:.95;letter-spacing:.01em}
+  .marquee p{margin:8px 0 0;font-size:12.5px;letter-spacing:.18em;text-transform:uppercase;font-weight:600}
+  main{max-width:640px;margin:0 auto;padding:0 20px 80px}
+</style>
+<header class="marquee">
+  <h1>I SAW THAT</h1>
+  <p>Beta testers — thank you</p>
+</header>
+
+<main>
+
+<style>
+  .lede{font-family:var(--display);font-size:19px;line-height:1.55;margin:28px 0 0;color:var(--inkDim)}
+  h2{font-family:var(--display);font-weight:700;font-size:26px;line-height:1.2;
+    margin:40px 0 0;text-wrap:balance}
+  h2 + p, h2 + ol, h2 + ul, h2 + .card{margin-top:12px}
+  p{margin:14px 0 0}
+  a{color:var(--brass)}
+  .rule{height:0;border-top:1px solid var(--line);margin:34px 0 0}
+</style>
+
+<p class="lede">This is an early version of an app I’m working on that keeps a permanent,
+searchable record of every performance you've been to. Photograph the program and it reads
+the cast, the venue and the date, and files it. You can also add your own notes to the
+record. If you’re like me, it’s hard to remember all the stuff you see. You're among the
+first people outside my house to use it, and I am eager for any thoughts about how to make
+it better.</p>
+
+<div class="rule"></div>
+
+<style>
+  .caution{background:var(--stock);border:1px solid var(--line);border-left:3px solid var(--brass);
+    padding:16px 18px;margin:16px 0 0}
+  .caution h3{font-family:var(--text);font-size:14px;font-weight:600;letter-spacing:.04em;
+    text-transform:uppercase;margin:0;color:var(--brass)}
+  .caution p{margin:8px 0 0;font-size:15.5px;color:var(--inkDim)}
+</style>
+
+<h2>Three things to know before you start</h2>
+
+<div class="caution">
+  <h3>I can see what you log</h3>
+  <p>Your entries live in my database, so they’re visible to me.</p>
+</div>
+
+<div class="caution">
+  <h3>Don't make this your only copy</h3>
+  <p>It's a test build on a free database tier. I may have to reset things. There's a backup
+  button under “Season” that downloads everything you've entered — if you put a lot of effort
+  into a batch of old programs, please save your work.</p>
+</div>
+
+<div class="caution">
+  <h3>It's a web page, not an App Store app</h3>
+  <p>You open it in your browser. It works on a phone, a tablet, or a laptop, and your log
+  follows you between them. There's a step below to put it on your home screen so it behaves
+  like an ordinary app.</p>
+</div>
+
+<h2>Getting in</h2>
+
+<style>
+  ol.steps{list-style:none;counter-reset:s;padding:0;margin:14px 0 0}
+  ol.steps li{counter-increment:s;position:relative;padding:0 0 0 46px;margin:18px 0 0}
+  ol.steps li::before{content:counter(s);position:absolute;left:0;top:-4px;
+    font-family:var(--display);font-weight:700;font-size:30px;line-height:1;color:var(--brassDim)}
+  ol.steps b{font-weight:600}
+  .url{display:block;margin:14px 0 0;padding:14px 16px;background:var(--velvet);
+    border:1px solid var(--line);font-family:var(--text);font-size:16px;
+    word-break:break-all;text-align:center}
+</style>
+
+<ol class="steps">
+  <li>Open <a class="url" href="./">letzgometz.github.io/I-saw-that/beta/</a></li>
+  <li><b>Sign in with Google.</b> Any Google account works. It's only used to know which log
+  is yours — I don't get your password, and nothing is posted anywhere.</li>
+  <li><b>Choose "Start fresh"</b> and give your log a name. The other two options on that
+  screen won't apply to you: one copies an archive you don't have, the other joins a log
+  someone has invited you to.</li>
+  <li><b>Add a show.</b> Photograph a program — the cover, the cast page, a ticket stub or
+  whatever page has the dates — and press “Read.” Check what comes back before you file it,
+  because it sometimes gets things wrong.</li>
+</ol>
+
+<h2>Put it on your home screen</h2>
+<p><b>iPhone:</b> open it in Safari, tap the Share button, then <b>Add to Home Screen</b>.<br>
+<b>Android:</b> open it in Chrome, tap the three dots, then <b>Install app</b>.</p>
+<p>You'll get an icon that opens full screen with no browser chrome. On an iPhone, sign in
+once in Safari itself before you do this, or the sign-in can misbehave from the icon.</p>
+
+<div class="rule"></div>
+
+<h2>What I'd love you to try</h2>
+<p>Tick these off as you go if it helps — the list remembers itself on this device. Anything
+that annoys you is worth telling me about, even if it isn't broken.</p>
+
+<style>
+  .check{margin:18px 0 0;border-top:1px solid var(--line)}
+  .check h3{font-family:var(--text);font-size:13px;font-weight:600;letter-spacing:.1em;
+    text-transform:uppercase;color:var(--muted);margin:22px 0 4px}
+  .check label{display:flex;gap:12px;align-items:flex-start;padding:9px 0;
+    border-bottom:1px solid var(--line);cursor:pointer}
+  .check input{margin:5px 0 0;width:17px;height:17px;flex:0 0 auto;accent-color:var(--brass)}
+  .check span{font-size:15.5px;line-height:1.5}
+  .check input:checked + span{color:var(--muted);text-decoration:line-through}
+  .check input:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+</style>
+
+<div class="check" id="check">
+  <h3>Reading programs</h3>
+  <label><input type="checkbox" id="c1"><span>Take a picture of a straightforward playbill, one page.</span></label>
+  <label><input type="checkbox" id="c2"><span>Try several pages at once — cover, cast, dates, a loose insert.</span></label>
+  <label><input type="checkbox" id="c3"><span>Something hard: small type, a crease, a photograph taken at an angle.</span></label>
+  <label><input type="checkbox" id="c4"><span>A program that prints a run of dates rather than one night, so you pick.</span></label>
+  <label><input type="checkbox" id="c5"><span>An old program with only a month, or no date at all.</span></label>
+  <label><input type="checkbox" id="c6"><span>A show with understudies, or an actor playing several roles.</span></label>
+
+  <h3>Living with it</h3>
+  <label><input type="checkbox" id="c7"><span>Type a show in by hand, without a program.</span></label>
+  <label><input type="checkbox" id="c8"><span>Go back and edit something you filed earlier.</span></label>
+  <label><input type="checkbox" id="c9"><span>Write what you thought of a show in the "What did you think?" box.</span></label>
+  <label><input type="checkbox" id="c10"><span>Search for an actor, a venue, a director.</span></label>
+  <label><input type="checkbox" id="c11"><span>Open “Season” and tap a performer in the statistics.</span></label>
+
+  <h3>Across devices and people</h3>
+  <label><input type="checkbox" id="c13"><span>Open your log on a second device and check to make sure it matches.</span></label>
+  <label><input type="checkbox" id="c14"><span>Invite someone, from “Season,” and see whether you both see the same log.</span></label>
+  <label><input type="checkbox" id="c15"><span>Use it with the phone in airplane mode, then reconnect.</span></label>
+  <label><input type="checkbox" id="c16"><span>Leave it open in the background for a day, come back, and add something.</span></label>
+  <label><input type="checkbox" id="c17"><span>Download a backup from Season.</span></label>
+</div>
+
+<h2>Reading programs has a daily allowance</h2>
+<p>Each scan costs me a couple of cents in AI fees, so there's a shared pot: ten scans each
+per day, and a ceiling across all testers. If you hit it, it says so and resets overnight.
+Tell me if you need me to raise the limit — I'd rather raise it than have you stop.</p>
+<p>Everything else is unlimited. Typing shows in by hand is free.</p>
+
+<h2>Sharing your log</h2>
+<p>Under Season you can create an invitation code and give it to a partner. They sign in,
+choose "Join someone else's", and enter the code. You'll then both be writing to the same
+log, and each of you sees the other's entries within a second or two. This is the part I'm
+least sure of, so it's the most useful thing to test.</p>
+
+<div class="rule"></div>
+
+<h2>Telling me what went wrong</h2>
+<p>Email me at <a href="mailto:ericpeterbrown@gmail.com">ericpeterbrown@gmail.com</a>. The
+things that make a report useful:</p>
+
+<style>
+  ul.plain{margin:14px 0 0;padding:0 0 0 20px}
+  ul.plain li{margin:7px 0 0}
+  .ver{background:var(--velvet);border:1px solid var(--line);padding:14px 16px;margin:16px 0 0;
+    font-size:15.5px;color:var(--inkDim)}
+</style>
+
+<ul class="plain">
+  <li>What you were doing, in whatever words come naturally.</li>
+  <li>A screenshot. Almost always the fastest way to tell me something.</li>
+  <li>Your phone or laptop and its browser — "iPhone, Safari" is enough.</li>
+  <li>The version number, which is in small grey type at the very top of the app.</li>
+</ul>
+
+<div class="ver">Even a simple report like, "I pressed Read and nothing happened" is very
+helpful.</div>
+
+<h2>Things I already know about</h2>
+<ul class="plain">
+  <li>Scanning struggles with dense two-column cast lists and with cream-on-cream printing.</li>
+  <li>Very long cast lists can come back cut off. It usually recovers, but check them.</li>
+  <li>The duplicate finder will show you pairs that aren't duplicates — a show you genuinely
+  saw twice, or a weekly series with one title. "Keep both" makes each one go away for good.</li>
+  <li>There's no undo. Once you delete something, it’s gone, and you have to reenter it if
+  you want it back.</li>
+</ul>
+
+<p style="margin-top:28px;color:var(--muted);font-size:15px">Thank you very much for doing
+this! Who knows? Maybe this might be a useful tool for others.</p>
+
+</main>
+
+<script>
+  // A convenience for the reader on this device only; never relied on.
+  (function(){
+    var box = document.getElementById('check');
+    if (!box) return;
+    var inputs = box.querySelectorAll('input[type=checkbox]');
+    try {
+      var saved = JSON.parse(localStorage.getItem('isawthat:tester') || '{}');
+      inputs.forEach(function(i){ if (saved[i.id]) i.checked = true; });
+    } catch (e) {}
+    box.addEventListener('change', function(){
+      try {
+        var out = {};
+        inputs.forEach(function(i){ if (i.checked) out[i.id] = 1; });
+        localStorage.setItem('isawthat:tester', JSON.stringify(out));
+      } catch (e) {}
+    });
+  })();
+</script>
+
+</body>
+</html>
