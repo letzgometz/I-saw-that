@@ -464,7 +464,7 @@ async function preparePage(file, i){
 }
 
 /* ============ reading a program ============ */
-const BUILD = "v33";
+const BUILD = "v34";
 const KINDS = ["Theatre", "Musical", "Opera", "Classical", "Jazz", "Cabaret", "Dance", "Other"];
 function kindOf(e){ return (e && KINDS.includes(e.kind)) ? e.kind : "Unsorted"; }
 
@@ -656,7 +656,7 @@ function viewGate(){
     + 'Ask whoever shared it to send you an invitation.</p>'
     + '<button class="btn ghost" style="max-width:260px;margin:0 auto" data-act="signout">Sign out</button></div>';
 
-  if (S.phase === "setup") return viewSetup();
+  if (S.phase === "newlog") return viewSetup();
   return '<div class="gate"><p class="muted">Opening the log…</p></div>';
 }
 
@@ -1722,7 +1722,7 @@ async function handleClick(ev){
     try {
       await leaveLog();
       S.legacyCount = await countLegacy();
-      S.phase = "setup"; S.logId = null; S.log = null; S.members = []; S.entries = [];
+      S.phase = "newlog"; S.logId = null; S.log = null; S.members = []; S.entries = [];
       return render();
     } catch(err){ return fail("Could not leave: " + (err.message || err.code)); }
       });
@@ -2025,7 +2025,7 @@ else {
     if (!logId) {
       // An existing two-person archive sits at the old top-level path.
       S.legacyCount = await countLegacy();
-      S.phase = "setup"; return render();
+      S.phase = "newlog"; return render();
     }
     openLog(logId);
   });
