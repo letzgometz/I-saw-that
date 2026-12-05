@@ -467,7 +467,7 @@ async function preparePage(file, i){
 }
 
 /* ============ reading a program ============ */
-const BUILD = "v36";
+const BUILD = "v37";
 const KINDS = ["Theatre", "Musical", "Opera", "Classical", "Jazz", "Cabaret", "Dance", "Other"];
 function kindOf(e){ return (e && KINDS.includes(e.kind)) ? e.kind : "Unsorted"; }
 
@@ -501,7 +501,7 @@ let lastReadTruncated = false;
 // an Anthropic account of their own. With no key of their own the request goes to
 // a small proxy that holds one and rations it; with a key, straight to Anthropic
 // and no rationing. See tools/scan-proxy-setup.md.
-const SCAN_PROXY = "PASTE-YOUR-WORKER-URL-HERE";
+const SCAN_PROXY = "https://i-saw-that-scan.ericpeterbrown.workers.dev";
 
 async function readProgram(images){
   const key = apiKey();
