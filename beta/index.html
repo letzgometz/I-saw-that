@@ -471,7 +471,7 @@ async function preparePage(file, i){
 }
 
 /* ============ reading a program ============ */
-const BUILD = "v38-test";
+const BUILD = "v39-test";
 const KINDS = ["Theatre", "Musical", "Opera", "Classical", "Jazz", "Cabaret", "Dance", "Other"];
 function kindOf(e){ return (e && KINDS.includes(e.kind)) ? e.kind : "Unsorted"; }
 
@@ -671,7 +671,9 @@ function viewGate(){
 function viewSetup(){
   let h = '<div class="gate" style="max-width:520px;margin:0 auto;text-align:left">';
   h += '<h1 style="margin-bottom:6px">Welcome</h1>'
-     + '<p class="small muted">Signed in as ' + esc(S.user.email) + '</p>';
+     + '<p class="small muted">Signed in as ' + esc(S.user.email) + '</p>'
+     + '<p class="small" style="margin-top:14px"><a href="guide.html" style="color:var(--brass)">'
+     + 'Read the short guide for testers</a> \u2014 what to try, and how to tell me what broke.</p>';
 
   if (S.legacyCount > 0){
     h += '<div class="card" style="margin-top:20px">'
@@ -1146,7 +1148,10 @@ function viewSeason(){
   if(setAside) h += '<p class="tiny muted">' + setAside + ' pair' + (setAside===1?"":"s")
     + ' set aside as "keep both". <a href="#" data-act="dupaskagain">Ask about them again</a></p>';
 
-  h += '<div class="hr"></div><div class="eyebrow">Restore into the shared log</div>'
+  h += '<div class="hr"></div><div class="eyebrow">For testers</div>'
+    + '<p class="small muted"><a href="guide.html" style="color:var(--brass)">The guide</a> \u2014 what to try, '
+    + 'the daily reading allowance, and where to send a bug.</p>'
+    + '<div class="hr"></div><div class="eyebrow">Restore into the shared log</div>'
     + '<textarea rows="3" data-field="paste" placeholder="Paste a backup here">'+esc(S.pasteText)+'</textarea>'
     + '<button class="btn ghost" style="margin-top:10px" data-act="restorepaste"'+(S.moving?" disabled":"")+'>Restore from pasted text</button>'
     + '<button class="btn ghost" data-act="restorefile"'+(S.moving?" disabled":"")+'>Restore from a file</button>';
