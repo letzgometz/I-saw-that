@@ -425,7 +425,7 @@ async function preparePage(file, i){
 
 /* ============ reading a program ============ */
 seedSandbox([{"id": "demo1","title": "Rhinoceros","kind": "Theatre","venue": "A.C.T. Geary/Rembe","city": "San Francisco","company": "American Conservatory Theater","director": "Frank Galati","dateSeen": "2019-06-11","datePrecision": "day","cast": [{"actor": "David Breitbarth","role": "Jean"},{"actor": "Matt DeCaro","role": "Berenger"},{"actor": "Rona Figueroa","role": "Daisy"}],"understudies": [],"notes": "Front mezzanine.","impressions": "The slow turn of the crowd was the whole evening. Funnier than I expected, and worse.","addedByName": "You"},{"id": "demo2","title": "La Boheme","kind": "Opera","venue": "War Memorial Opera House","city": "San Francisco","company": "San Francisco Opera","director": "John Caird","dateSeen": "2025-06-21","datePrecision": "day","cast": [{"actor": "Pene Pati","role": "Rodolfo"},{"actor": "Karen Chia-ling Ho","role": "Mimi"}],"understudies": [],"notes": "","impressions": "","addedByName": "You"},{"id": "demo3","title": "La Boheme","kind": "Opera","venue": "War Memorial Opera House","city": "San Francisco","company": "San Francisco Opera","director": "","dateSeen": "2017-11-18","datePrecision": "day","cast": [{"actor": "Erika Grimaldi","role": "Mimi"}],"understudies": [],"notes": "","impressions": "","addedByName": "You"},{"id": "demo4","title": "Hamilton","kind": "Musical","venue": "Orpheum Theatre","city": "San Francisco","company": "","director": "Thomas Kail","dateSeen": "2017-03-25","datePrecision": "day","cast": [{"actor": "Michael Luwoye","role": "Hamilton"},{"actor": "Joshua Henry","role": "Burr"}],"understudies": [{"actor": "Amber Iman","role": "Angelica"}],"notes": "Understudy on for Angelica.","impressions": "","addedByName": "You"},{"id": "demo5","title": "Twelfth Night","kind": "Theatre","venue": "A.C.T. Strand","city": "San Francisco","company": "","director": "","dateSeen": "2022-04","datePrecision": "month","dateInfo": "Programme gave April 2022 only","cast": [],"understudies": [],"notes": "","impressions": "","addedByName": "You"},{"id": "demo6","title": "Twelfth Night","kind": "Theatre","venue": "","city": "San Francisco","company": "","director": "Carey Perloff","dateSeen": "2022-05-07","datePrecision": "day","cast": [{"actor": "Sarah Nina Hayon","role": "Viola"}],"understudies": [],"notes": "Imported from calendar","impressions": "","addedByName": "You"},{"id": "demo7","title": "Blue Note Tribute","kind": "Jazz","venue": "SFJAZZ Center","city": "San Francisco","company": "SFJAZZ","director": "","dateSeen": "2024-02-09","datePrecision": "day","cast": [{"actor": "Ambrose Akinmusire","role": "trumpet"}],"understudies": [],"notes": "","impressions": "Second set was better than the first. Worth saying so.","addedByName": "You"}]);
-const BUILD = "v31 sandbox";
+const BUILD = "v37 sandbox";
 const KINDS = ["Theatre", "Musical", "Opera", "Classical", "Jazz", "Cabaret", "Dance", "Other"];
 function kindOf(e){ return (e && KINDS.includes(e.kind)) ? e.kind : "Unsorted"; }
 
@@ -459,7 +459,7 @@ let lastReadTruncated = false;
 // request goes to a small proxy that holds the key and rations it. Anyone who
 // puts their own key in under Season talks to Anthropic directly instead, and
 // is not rationed.
-const SCAN_PROXY = "PASTE-YOUR-WORKER-URL-HERE";   // see tools/scan-proxy-setup.md
+const SCAN_PROXY = "https://i-saw-that-scan.ericpeterbrown.workers.dev";   // see tools/scan-proxy-setup.md
 
 async function readProgram(images){
   const key = apiKey();
