@@ -464,7 +464,7 @@ async function preparePage(file, i){
 }
 
 /* ============ reading a program ============ */
-const BUILD = "v32";
+const BUILD = "v33";
 const KINDS = ["Theatre", "Musical", "Opera", "Classical", "Jazz", "Cabaret", "Dance", "Other"];
 function kindOf(e){ return (e && KINDS.includes(e.kind)) ? e.kind : "Unsorted"; }
 
@@ -523,10 +523,17 @@ async function readProgram(images){
     const t = await res.text();
     let said = "";
     try { said = (JSON.parse(t).error || {}).message || ""; } catch {}
-    throw new Error(said ? said
-      : res.status===401 ? "That Claude API key was refused. Check it in Season → Settings."
-      : res.status===402 ? "The Claude account needs credits — add them in the Claude Console."
-      : "The reader could not reach Claude (" + res.status + ").");
+    // An empty account answers 400, not 402. Which account it is depends on whose
+    // key was used: a tester on the shared pot should not be sent to a billing
+    // page that is not theirs.
+    if(res.status === 402 || /credit balance is too low/i.test(said))
+      throw new Error(key
+        ? "Your Claude account has run out of credits, so programmes cannot be read until it is "
+          + "topped up — console.anthropic.com, under Settings → Billing. You can still type this one in."
+        : "The shared reading account has run out of credit. Let Eric know, and in the meantime "
+          + "type this one in, or add your own Claude API key under Season.");
+    throw new Error(res.status===401 ? "That Claude API key was refused. Check it in Season → Settings."
+      : said || "The reader could not reach Claude (" + res.status + ").");
   }
   const data = await res.json();
   const text = (data.content||[]).filter(b => b.type==="text").map(b => b.text).join("\n");
