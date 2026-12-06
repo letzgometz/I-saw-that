@@ -225,6 +225,10 @@
 
   .gate{text-align:center;padding:40px 4px}
   .gate p{max-width:40ch;margin:0 auto 20px;line-height:1.6}
+  .gate.wide{text-align:left;max-width:520px;margin:0 auto;padding:14px 0 40px}
+  .gate.wide p{max-width:none;margin:0 0 16px}
+  .gate.wide li{margin:0 0 7px}
+  .gate.wide li:last-child{margin-bottom:0}
   .spin{display:inline-block;animation:sp 1s linear infinite}
   @keyframes sp{to{transform:rotate(360deg)}}
   @media (prefers-reduced-motion: reduce){.spin{animation:none}}
@@ -501,7 +505,7 @@ async function preparePage(file, i){
 }
 
 /* ============ reading a program ============ */
-const BUILD = "v42-test";
+const BUILD = "v43-test";
 const KINDS = ["Theatre", "Musical", "Opera", "Classical", "Jazz", "Cabaret", "Dance", "Other"];
 function kindOf(e){ return (e && KINDS.includes(e.kind)) ? e.kind : "Unsorted"; }
 
@@ -688,11 +692,38 @@ function viewGate(){
     + '</ol>'
     + '<p class="small muted">Then reload. Scanning programs also needs a Claude API key from console.anthropic.com, which you add inside the app afterwards — everything else works without one.</p>'
     + '</div></div>';
-  if (S.phase === "signin") return GATEMARK + '<div class="gate" style="padding-top:18px">'
-    + '<p class="muted">A permanent, searchable record of every performance you go to \u2014 '
-    + 'scanned from the program, searchable by actor, kept for good.</p>'
-    + '<button class="btn" style="max-width:260px;margin:0 auto" data-act="signin">Sign in with Google</button>'
-    + (S.error ? '<p class="small" style="color:var(--brass);margin-top:18px">'+esc(S.error)+'</p>' : '') + '</div>';
+  if (S.phase === "signin") return GATEMARK + '<div class="gate wide">'
+    + '<p class="small"><b>You have been invited to try this.</b> It keeps a permanent, searchable '
+    + 'record of every performance you go to. Photograph the program and it reads the title, the cast, '
+    + 'the venue and the date, and files it \u2014 and you can add your own notes about the evening. '
+    + 'Years later you can look up an actor and find every production you have seen them in.</p>'
+
+    + '<div class="card"><div class="eyebrow">The first minute</div>'
+    + '<ol class="small" style="padding-left:20px;line-height:1.7;margin:12px 0 0">'
+    + '<li>Sign in with Google, below.</li>'
+    + '<li>Give your log a name. It is yours alone, and starts empty.</li>'
+    + '<li>Photograph a program \u2014 or type a show in by hand.</li>'
+    + '</ol></div>'
+
+    + '<button class="btn" style="margin-top:20px" data-act="signin">Sign in with Google</button>'
+    + '<p class="tiny muted" style="text-align:center;margin:10px 0 0;max-width:none">'
+    + 'Used only to know which log is yours. No password is shared with the app, '
+    + 'and nothing is posted anywhere.</p>'
+
+    + '<div class="card" style="margin-top:24px"><div class="eyebrow">Worth knowing first</div>'
+    + '<ul class="small" style="padding-left:20px;line-height:1.6;margin:12px 0 0">'
+    + '<li>It is an early test build, so keep a backup of anything you put real work into. '
+    + 'There is a button for that inside.</li>'
+    + '<li>Your entries live in Eric\'s database, so they are visible to him.</li>'
+    + '<li>Reading programs is shared between testers \u2014 ten each a day. Typing shows '
+    + 'in by hand is unlimited.</li>'
+    + '</ul>'
+    + '<p class="small" style="margin:14px 0 0"><a href="guide.html" style="color:var(--brass)">'
+    + 'Read the short guide</a> \u2014 what is worth trying, what is already known to be rough, '
+    + 'and where to send a bug.</p></div>'
+
+    + (S.error ? '<p class="small" style="color:var(--brass);margin-top:18px">'+esc(S.error)+'</p>' : '')
+    + '</div>';
   if (S.phase === "denied") return GATEMARK + '<div class="gate" style="padding-top:18px">'
     + '<p class="muted">You are signed in as '+esc(S.user && S.user.email)+', but this account cannot open that log. '
     + 'Ask whoever shared it to send you an invitation.</p>'
