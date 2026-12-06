@@ -505,7 +505,7 @@ async function preparePage(file, i){
 }
 
 /* ============ reading a program ============ */
-const BUILD = "v45-test";
+const BUILD = "v46-test";
 const KINDS = ["Theatre", "Musical", "Opera", "Classical", "Jazz", "Cabaret", "Dance", "Other"];
 function kindOf(e){ return (e && KINDS.includes(e.kind)) ? e.kind : "Unsorted"; }
 
@@ -545,7 +545,7 @@ async function readProgram(images){
   const key = apiKey();
   if(!key && SCAN_PROXY.startsWith("PASTE"))
     throw new Error("Shared reading is not switched on yet. Add your own Claude API key "
-      + "in Season → Settings, or type the show in by hand.");
+      + "under Stats, or type the show in by hand.");
   const content = images.map(d => ({ type:"image", source:{ type:"base64", media_type:"image/jpeg", data:d.split(",")[1] } }));
   content.push({ type:"text", text:PROMPT });
   const res = key
@@ -572,8 +572,8 @@ async function readProgram(images){
         ? "Your Claude account has run out of credits, so programmes cannot be read until it is "
           + "topped up — console.anthropic.com, under Settings → Billing. You can still type this one in."
         : "The shared reading account has run out of credit. Let Eric know, and in the meantime "
-          + "type this one in, or add your own Claude API key under Season.");
-    throw new Error(res.status===401 ? "That Claude API key was refused. Check it in Season → Settings."
+          + "type this one in, or add your own Claude API key under Stats.");
+    throw new Error(res.status===401 ? "That Claude API key was refused. Check it under Stats."
       : said || "The reader could not reach Claude (" + res.status + ").");
   }
   const data = await res.json();

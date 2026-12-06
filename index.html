@@ -384,7 +384,7 @@ async function preparePage(file, i){
 }
 
 /* ============ reading a program ============ */
-const BUILD = "v41";
+const BUILD = "v46";
 const KINDS = ["Theatre", "Musical", "Opera", "Classical", "Jazz", "Cabaret", "Dance", "Other"];
 function kindOf(e){ return (e && KINDS.includes(e.kind)) ? e.kind : "Unsorted"; }
 
@@ -416,7 +416,7 @@ let lastReadTruncated = false;
 
 async function readProgram(images){
   const key = apiKey();
-  if(!key) throw new Error("Add a Claude API key in Season → Settings, or type the show in by hand.");
+  if(!key) throw new Error("Add a Claude API key under Stats → Settings, or type the show in by hand.");
   const content = images.map(d => ({ type:"image", source:{ type:"base64", media_type:"image/jpeg", data:d.split(",")[1] } }));
   content.push({ type:"text", text:PROMPT });
   const res = await fetch("https://api.anthropic.com/v1/messages", {
@@ -435,7 +435,7 @@ async function readProgram(images){
       throw new Error("The Claude account has run out of credits, so programmes cannot be read "
         + "until it is topped up — console.anthropic.com, under Settings → Billing. "
         + "Everything else in the log works as normal, and you can still type this one in.");
-    throw new Error(res.status===401 ? "That Claude API key was refused. Check it in Season → Settings."
+    throw new Error(res.status===401 ? "That Claude API key was refused. Check it under Stats → Settings."
       : said || "The reader could not reach Claude (" + res.status + ").");
   }
   const data = await res.json();
