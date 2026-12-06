@@ -505,7 +505,7 @@ async function preparePage(file, i){
 }
 
 /* ============ reading a program ============ */
-const BUILD = "v43-test";
+const BUILD = "v44-test";
 const KINDS = ["Theatre", "Musical", "Opera", "Classical", "Jazz", "Cabaret", "Dance", "Other"];
 function kindOf(e){ return (e && KINDS.includes(e.kind)) ? e.kind : "Unsorted"; }
 
@@ -715,8 +715,9 @@ function viewGate(){
     + '<li>It is an early test build, so keep a backup of anything you put real work into. '
     + 'There is a button for that inside.</li>'
     + '<li>Your entries live in Eric\'s database, so they are visible to him.</li>'
-    + '<li>Reading programs is shared between testers \u2014 ten each a day. Typing shows '
-    + 'in by hand is unlimited.</li>'
+    + '<li>During this testing phase, if you scan your programs with your phone, we are '
+    + 'limiting those to ten scans per day. There are no limits to the number of shows you '
+    + 'enter by hand.</li>'
     + '</ul>'
     + '<p class="small" style="margin:14px 0 0"><a href="guide.html" style="color:var(--brass)">'
     + 'Read the short guide</a> \u2014 what is worth trying, what is already known to be rough, '
