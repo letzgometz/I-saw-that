@@ -505,7 +505,7 @@ async function preparePage(file, i){
 }
 
 /* ============ reading a program ============ */
-const BUILD = "v44-test";
+const BUILD = "v45-test";
 const KINDS = ["Theatre", "Musical", "Opera", "Classical", "Jazz", "Cabaret", "Dance", "Other"];
 function kindOf(e){ return (e && KINDS.includes(e.kind)) ? e.kind : "Unsorted"; }
 
@@ -1271,9 +1271,10 @@ function viewSeason(){
     + '<p class="small muted" style="margin-top:0">Signed in as ' + esc(S.user && S.user.email) + '.</p>'
     + '<button class="btn ghost" data-act="signout">Sign out</button>'
     + '<details class="adv"><summary>Read programmes without a daily limit</summary>'
-    + '<p class="small muted">Programme reading is shared between testers, with a few each per day. '
-    + 'If you run out and would rather not wait, you can put in your own Claude API key from '
-    + 'console.anthropic.com and read as much as you like, billed to you.</p>'
+    + '<p class="small muted">During this testing phase, if you scan your programs with your phone, '
+    + 'we are limiting those to ten scans per day. There are no limits to the number of shows you '
+    + 'enter by hand. If you run out and would rather not wait, you can put in your own Claude API '
+    + 'key from console.anthropic.com and read as much as you like, billed to you.</p>'
     + '<p class="small" style="color:'+(apiKey()?'var(--brass)':'var(--muted)')+'">'
     + (apiKey() ? 'Your own key is saved, ending ' + esc(apiKey().slice(-6)) + '.' : 'No key of your own \u2014 using the shared allowance.') + '</p>'
     + '<label><span>Claude API key</span><input type="text" data-field="apikey" placeholder="sk-ant-..." autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" value="'+esc(S.keyDraft === null ? apiKey() : S.keyDraft)+'"></label>'
