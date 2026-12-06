@@ -194,7 +194,7 @@
   details.adv > summary{cursor:pointer;font-family:var(--display);font-size:15px;
     color:var(--muted);padding:8px 0;list-style:none}
   details.adv > summary::-webkit-details-marker{display:none}
-  details.adv > summary::before{content:"\u203A  ";display:inline-block;transition:transform .15s}
+  details.adv > summary::before{content:"\203A\00a0\00a0";display:inline-block;transition:transform .15s}
   details.adv[open] > summary::before{transform:rotate(90deg)}
   .hr{height:0;border-top:1px solid var(--line);margin:18px 0}
   .orn{text-align:center;color:var(--muted);font-size:18px;line-height:1;margin:20px 0 16px;
@@ -501,7 +501,7 @@ async function preparePage(file, i){
 }
 
 /* ============ reading a program ============ */
-const BUILD = "v41-test";
+const BUILD = "v42-test";
 const KINDS = ["Theatre", "Musical", "Opera", "Classical", "Jazz", "Cabaret", "Dance", "Other"];
 function kindOf(e){ return (e && KINDS.includes(e.kind)) ? e.kind : "Unsorted"; }
 
@@ -667,6 +667,10 @@ async function importShows(entries, pagesMap){
 }
 
 /* ============ views ============ */
+// Every screen but these two carried the marquee, so a new arrival landed
+// somewhere anonymous. The wordmark goes on the gate as well.
+const GATEMARK = '<div class="marquee"><span>I Saw That</span></div>';
+
 function viewGate(){
   if (S.phase === "setup") return '<div class="gate" style="text-align:left;max-width:520px;margin:0 auto">'
     + '<h1 style="margin-bottom:6px">I Saw That</h1>'
@@ -684,26 +688,29 @@ function viewGate(){
     + '</ol>'
     + '<p class="small muted">Then reload. Scanning programs also needs a Claude API key from console.anthropic.com, which you add inside the app afterwards — everything else works without one.</p>'
     + '</div></div>';
-  if (S.phase === "signin") return '<div class="gate"><h1 style="margin-bottom:14px">I Saw That</h1>'
-    + '<p class="muted">A shared log of every show you have seen. Sign in to open it.</p>'
+  if (S.phase === "signin") return GATEMARK + '<div class="gate" style="padding-top:18px">'
+    + '<p class="muted">A permanent, searchable record of every performance you go to \u2014 '
+    + 'scanned from the program, searchable by actor, kept for good.</p>'
     + '<button class="btn" style="max-width:260px;margin:0 auto" data-act="signin">Sign in with Google</button>'
     + (S.error ? '<p class="small" style="color:var(--brass);margin-top:18px">'+esc(S.error)+'</p>' : '') + '</div>';
-  if (S.phase === "denied") return '<div class="gate"><h1 style="margin-bottom:14px">I Saw That</h1>'
+  if (S.phase === "denied") return GATEMARK + '<div class="gate" style="padding-top:18px">'
     + '<p class="muted">You are signed in as '+esc(S.user && S.user.email)+', but this account cannot open that log. '
     + 'Ask whoever shared it to send you an invitation.</p>'
     + '<button class="btn ghost" style="max-width:260px;margin:0 auto" data-act="signout">Sign out</button></div>';
 
-  if (S.phase === "newlog") return viewSetup();
+  if (S.phase === "newlog") return GATEMARK + viewSetup();
   return '<div class="gate"><p class="muted">Opening the log…</p></div>';
 }
 
 // First time in: start a log, or join one someone shared.
 function viewSetup(){
-  let h = '<div class="gate" style="max-width:520px;margin:0 auto;text-align:left">';
-  h += '<h1 style="margin-bottom:6px">Welcome</h1>'
-     + '<p class="small muted">Signed in as ' + esc(S.user.email) + '</p>'
-     + '<p class="small" style="margin-top:14px"><a href="guide.html" style="color:var(--brass)">'
-     + 'Read the short guide for testers</a> \u2014 what to try, and how to tell me what broke.</p>';
+  let h = '<div class="gate" style="max-width:520px;margin:0 auto;text-align:left;padding-top:4px">';
+  h += '<p class="small" style="margin:0 0 14px;line-height:1.6">'
+     + 'A permanent, searchable record of every performance you go to. Photograph the program '
+     + 'and it reads the cast, the venue and the date, and files it. Years later you can look up '
+     + 'an actor and find every production you have seen them in.</p>'
+     + '<p class="small" style="margin:0 0 24px"><a href="guide.html" style="color:var(--brass)">'
+     + 'Read the short guide</a> \u2014 what to try, and how to tell me what broke.</p>';
 
   if (S.legacyCount > 0){
     h += '<div class="card" style="margin-top:20px">'
@@ -717,20 +724,23 @@ function viewSetup(){
   }
 
   h += '<div class="card" style="margin-top:16px">'
-    + '<div class="eyebrow">Start fresh</div>'
-    + '<p class="small" style="margin-top:0">A new, empty log of your own. You can invite someone to share it later.</p>'
+    + '<div class="eyebrow">Start your log</div>'
+    + '<p class="small" style="margin-top:0">Empty to begin with. You can invite someone to share it with you later.</p>'
     + '<label><span>What should it be called?</span><input type="text" data-field="logname" placeholder="'
     + esc((firstName(S.user) || "My") + "'s log") + '" value="' + esc(S.logNameDraft || "") + '"></label>'
     + '<button class="btn" data-act="setupcreate"' + (S.busyNote ? ' disabled' : '') + '>Create my log</button>'
     + '</div>';
 
-  h += '<div class="card" style="margin-top:16px">'
-    + '<div class="eyebrow">Join someone else\'s</div>'
-    + '<p class="small" style="margin-top:0">If someone shared their log with you, put their invitation code in here.</p>'
+  // Almost nobody arrives with a code. Folded, so the one obvious action above
+  // is not sitting between two alternatives of equal weight.
+  h += '<details class="adv" style="margin-top:14px"' + (S.joinCode ? ' open' : '') + '>'
+    + '<summary>Someone sent me an invitation code</summary>'
+    + '<p class="small muted">If someone has shared their log with you, put their code in here '
+    + 'and you will both be writing to the same one.</p>'
     + '<label><span>Invitation code</span><input type="text" data-field="joincode" placeholder="ABC123" '
     + 'autocapitalize="characters" autocorrect="off" spellcheck="false" value="' + esc(S.joinCode || "") + '"></label>'
     + '<button class="btn ghost" data-act="setupjoin"' + (S.busyNote ? ' disabled' : '') + '>Join that log</button>'
-    + '</div>';
+    + '</details>';
 
   // Anything that goes wrong here used to happen in silence, which made the
   // button look dead. Say it, on the screen the person is actually looking at.
@@ -738,7 +748,10 @@ function viewSetup(){
     + '<span>' + esc(S.error) + '</span>'
     + '<button class="btn sm ghost" data-act="clearerr">Dismiss</button></div></div>';
 
-  h += '<button class="btn ghost" style="margin-top:16px" data-act="signout">Sign out</button></div>';
+  // Who you are is housekeeping, not the headline. It sits at the bottom now.
+  h += '<p class="tiny muted" style="margin:26px 0 0;text-align:center">Signed in as '
+    + esc(S.user.email) + '</p>'
+    + '<button class="btn ghost" style="margin-top:8px" data-act="signout">Sign out</button></div>';
   return h;
 }
 
