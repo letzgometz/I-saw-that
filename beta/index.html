@@ -310,9 +310,36 @@ const S = {
 };
 let db = null, auth = null, unsub = null, unsubCfg = null, unsubLog = null, unsubMembers = null, toastTimer = null, replayed = false;
 
-function say(msg){ S.toast = msg; render();
+// Both of these render at the top of the page. Several of the buttons that
+// use them sit near the foot of a 2,700px tab, so the answer arrived hundreds
+// of pixels above the viewport and the button looked dead. Bring it into view.
+function showNotice(){
+  requestAnimationFrame(() => {
+    try {
+      const n = document.querySelector(".notice, .toast");
+      if(!n) return;
+      const r = n.getBoundingClientRect();
+      if(r.top < 0 || r.bottom > innerHeight) n.scrollIntoView({ block:"center", behavior:"smooth" });
+    } catch {}
+  });
+}
+function say(msg){ S.toast = msg; render(); showNotice();
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { S.toast = ""; render(); }, 4000); }
-function fail(msg){ S.error = msg; render(); }
+function fail(msg){ S.error = msg; render(); showNotice(); }
+
+// Firestore resolves a write only once the BACKEND acknowledges it. An
+// unreachable backend does not reject -- it never settles -- so a button that
+// awaits one stays disabled for ever. Bound anything a button waits on.
+function withTimeout(p, ms, what){
+  let t;
+  return Promise.race([
+    Promise.resolve(p).finally(() => clearTimeout(t)),
+    new Promise((_, rej) => { t = setTimeout(() => rej(new Error(
+      what + " was not confirmed within " + Math.round(ms / 1000) + " seconds. "
+      + "You may be offline, or another tab of this app may be holding the database "
+      + "connection \u2014 close the other tabs, reload, and try again.")), ms); }),
+  ]);
+}
 function firstName(u){ return ((u && (u.displayName || u.email)) || "").split(/[ @]/)[0]; }
 function pad(i){ return String(i).padStart(2, "0"); }
 function newId(){ return "s_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7); }
@@ -629,7 +656,7 @@ async function preparePage(file, i){
 }
 
 /* ============ reading a program ============ */
-const BUILD = "v51-test";
+const BUILD = "v52-test";
 const KINDS = ["Theatre", "Musical", "Opera", "Classical", "Jazz", "Cabaret", "Dance", "Other"];
 function kindOf(e){ return (e && KINDS.includes(e.kind)) ? e.kind : "Unsorted"; }
 
@@ -2076,8 +2103,9 @@ async function handleClick(ev){
     return;
   }
   if(act==="makeinvite"){
+    if(S.busyNote) return;
     S.busyNote = "Making an invitation\u2026"; render();
-    try { S.inviteCode = await makeInvite(); S.busyNote = ""; render(); }
+    try { S.inviteCode = await withTimeout(makeInvite(), 15000, "The invitation"); S.busyNote = ""; render(); }
     catch(err){ S.busyNote = ""; fail("Could not create an invitation: " + (err.message || err.code)); }
     return;
   }
@@ -2087,7 +2115,7 @@ async function handleClick(ev){
       "The shows stay with whoever else is in it, and you will need a new invitation to come back.",
       "Leave it", async () => {
     try {
-      await leaveLog();
+      await withTimeout(leaveLog(), 15000, "Leaving the log");
       S.legacyCount = await countLegacy();
       S.phase = "newlog"; S.logId = null; S.log = null; S.members = []; S.entries = [];
       return render();
