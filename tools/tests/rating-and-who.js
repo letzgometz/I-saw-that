@@ -57,6 +57,12 @@ watchers.push(emit);setTimeout(emit,5);return()=>{const i=watchers.indexOf(emit)
   ok(whos.length === 2,'both members offered',whos.length);
   const onAtStart = await p.evaluate(()=>[...document.querySelectorAll('.who.on')].map(x=>x.textContent));
   ok(onAtStart.length === 2,'and both are on to begin with',onAtStart);
+  // Eric read this row as a choice between two people. Say otherwise.
+  ok(onAtStart.every(t=>/\u2713/.test(t)),'a selected name is ticked, not just differently outlined',onAtStart);
+  ok(await p.evaluate(()=>/Both can be on/.test(document.body.innerText)),
+     'and the form says both can be on at once');
+  ok(await p.evaluate(()=>[...document.querySelectorAll('.who')]
+       .every(x=>x.hasAttribute('aria-pressed'))),'the buttons report their pressed state');
 
   // John saw this one alone, and liked it
   await p.click('[data-act="who:kath"]'); await p.waitForTimeout(150);
@@ -64,13 +70,22 @@ watchers.push(emit);setTimeout(emit,5);return()=>{const i=watchers.indexOf(emit)
   const after = await p.evaluate(()=>({
     on:[...document.querySelectorAll('.who.on')].map(x=>x.textContent),
     lit:document.querySelectorAll('.star.on').length }));
-  ok(after.on.length===1 && after.on[0]==='John','unticking Kathleen leaves John',after.on);
+  ok(after.on.length===1 && /John/.test(after.on[0]),'unticking Kathleen leaves John',after.on);
   ok(after.lit===4,'four stars lit',after.lit);
 
   // and the last one cannot be turned off
-  await p.click('[data-act="who:john"]'); await p.waitForTimeout(150);
-  const still = await p.evaluate(()=>[...document.querySelectorAll('.who.on')].map(x=>x.textContent));
-  ok(still.length===1,'the last person cannot be unticked',still);
+  await p.click('[data-act="who:john"]'); await p.waitForTimeout(250);
+  const still = await p.evaluate(()=>({
+    on:[...document.querySelectorAll('.who.on')].map(x=>x.textContent),
+    said:/Someone has to have gone/.test(document.body.innerText) }));
+  ok(still.on.length===1,'the last person cannot be unticked',still);
+  ok(still.said,'and the tap is answered rather than silently ignored',still);
+
+  // and you can get back to both, which is what he thought was impossible
+  await p.click('[data-act="who:kath"]'); await p.waitForTimeout(250);
+  const bothAgain = await p.evaluate(()=>[...document.querySelectorAll('.who.on')].map(x=>x.textContent.replace(/\s+/g,' ').trim()));
+  ok(bothAgain.length===2,'tapping the other name puts both back on',bothAgain);
+  await p.click('[data-act="who:kath"]'); await p.waitForTimeout(200);
 
   await p.evaluate(()=>{const t=document.querySelector('[data-field="title"]');
     t.value="A Solo Night"; t.dispatchEvent(new Event('input',{bubbles:true}));});

@@ -112,7 +112,12 @@ watchers.push(emit); setTimeout(emit,5); return()=>{const i=watchers.indexOf(emi
     S["logs/"+lg+"/shows/a"].attendedBy=["john"];
     S["logs/"+lg+"/shows/b"].attendedBy=["kath"];
     S["logs/"+lg+"/shows/c"].attendedBy=["john","kath"];
-    S["logs/"+lg+"/shows/d"]={id:"d",title:"Show d",kind:"Opera",dateSeen:"2026-05-01"};  // predates the question
+    S["logs/"+lg+"/shows/d"]={id:"d",title:"Show d",kind:"Opera",dateSeen:"2026-05-01"};  // nothing known at all
+    // migrated archive entries: no attendedBy, but addedBy says who filed them,
+    // and the original app stamped an EMAIL there rather than a uid
+    S["logs/"+lg+"/shows/e"]={id:"e",title:"Show e",kind:"Theatre",dateSeen:"2026-06-01",
+      addedBy:"john@example.com",addedByName:"John"};
+    S["logs/"+lg+"/shows/f"]={id:"f",title:"Show f",kind:"Theatre",dateSeen:"2026-06-02",addedBy:"kath"};
     globalThis.__fire();
   }, logId);
   await p.waitForTimeout(700);
@@ -125,40 +130,42 @@ watchers.push(emit); setTimeout(emit,5); return()=>{const i=watchers.indexOf(emi
 
   // the three must PARTITION the log: every show in exactly one category
   const counts = chips.map(c=>parseInt(c.text.match(/(\d+)$/)[1],10));
-  ok(counts[0]+counts[1]+counts[2]===4,'the three counts add up to the whole log',{counts,total:4});
-  ok(counts[0]===2,'both: the joint show and the untagged one',counts[0]);
-  ok(counts[1]===1&&counts[2]===1,'and one apiece for the nights they went alone',counts);
+  ok(counts[0]+counts[1]+counts[2]===6,'the three counts add up to the whole log',{counts,total:6});
+  ok(counts[0]===2,'both: the joint show and the one nothing is known about',counts[0]);
+  ok(counts[1]===2&&counts[2]===2,'each person gets their solo night plus what they filed',counts);
 
   const count = ()=>p.evaluate(()=>[...document.querySelectorAll('.stub,[data-act^="open:"]')].length
-    || (document.body.innerText.match(/Show [a-d]/g)||[]).length);
-  const titles = ()=>p.evaluate(()=>(document.body.innerText.match(/Show [a-d]/g)||[]).sort().join(","));
+    || (document.body.innerText.match(/Show [a-f]/g)||[]).length);
+  const titles = ()=>p.evaluate(()=>(document.body.innerText.match(/Show [a-f]/g)||[]).sort().join(","));
 
-  ok(await titles()==="Show a,Show b,Show c,Show d",'Everyone shows all four',await titles());
+  ok(await titles()==="Show a,Show b,Show c,Show d,Show e,Show f",'unfiltered shows them all',await titles());
 
   await p.click('[data-act="seenby:both"]'); await p.waitForTimeout(400);
   ok(await titles()==="Show c,Show d",'"Both" is the nights they went together',await titles());
+  ok(!/Show e|Show f/.test(await titles()),'a migrated entry is NOT everyone\'s just because it lacks attendedBy');
   ok(/Show d/.test(await titles()),'including one filed before attendance was recorded');
 
   await p.click('[data-act="seenby:john"]'); await p.waitForTimeout(400);
-  ok(await titles()==="Show a","John is the night he went WITHOUT her, not every night he went",await titles());
+  ok(await titles()==="Show a,Show e","John gets his solo night and the one he filed",await titles());
+  ok(/Show e/.test(await titles()),'addedBy matched on EMAIL, which is what the archive stamps');
 
   await p.click('[data-act="seenby:kath"]'); await p.waitForTimeout(400);
-  ok(await titles()==="Show b",'and Kathleen likewise',await titles());
+  ok(await titles()==="Show b,Show f",'and Kathleen likewise, matched on uid',await titles());
 
   // tapping the chip that is on clears it -- no fourth chip needed
   const onChip = await p.evaluate(()=>{const b=document.querySelector('[data-act^="seenby:"].on');
     return b?b.getAttribute('data-act'):null;});
   ok(onChip==='seenby:all','the active chip toggles back to everything',onChip);
   await p.click('[data-act="seenby:all"]'); await p.waitForTimeout(400);
-  ok(await titles()==="Show a,Show b,Show c,Show d",'and that restores the whole log',await titles());
+  ok(await titles()==="Show a,Show b,Show c,Show d,Show e,Show f",'and that restores the whole log',await titles());
   await p.click('[data-act="seenby:kath"]'); await p.waitForTimeout(300);
 
   // the two filters compose
   await p.click('[data-act="kind:Theatre"]'); await p.waitForTimeout(400);
-  ok(await titles()==="Show b",'seen-by composes with kind',await titles());
+  ok(await titles()==="Show b,Show f",'seen-by composes with kind',await titles());
 
   await p.click('[data-act="seenby:all"]'); await p.click('[data-act="kind:All"]'); await p.waitForTimeout(400);
-  ok(await titles()==="Show a,Show b,Show c,Show d",'clearing brings everything back',await titles());
+  ok(await titles()==="Show a,Show b,Show c,Show d,Show e,Show f",'clearing brings everything back',await titles());
   // who: belongs to the attendance tick on the Add form. Nothing in the log
   // filter may claim it -- that collision silently breaks ticking a name off.
   const clash = await p.evaluate(()=>[...document.querySelectorAll('[data-act^="who:"]')].length);

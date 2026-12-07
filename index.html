@@ -756,7 +756,7 @@ async function preparePage(file, i){
 }
 
 /* ============ reading a program ============ */
-const BUILD = "v57";
+const BUILD = "v58";
 const KINDS = ["Theatre", "Musical", "Opera", "Classical", "Jazz", "Cabaret", "Dance", "Other"];
 function kindOf(e){ return (e && KINDS.includes(e.kind)) ? e.kind : "Unsorted"; }
 
@@ -1042,14 +1042,28 @@ function viewSetup(){
 // the log; a name is that person and nobody else. An entry with no attendedBy
 // predates the question, so it belongs to everyone -- it is 'both', and it
 // must never vanish just because a filter is on.
+// Who went, resolved in three steps. A show that does not say is not
+// everybody's by default -- it belongs to whoever filed it, which the record
+// knows. The original archive stamped addedBy with an email address rather
+// than a uid, so match either.
+function whoWent(e, mem){
+  if(e.attendedBy && e.attendedBy.length) return e.attendedBy;
+  if(e.addedBy){
+    const m = mem.filter(x => x.uid === e.addedBy || x.email === e.addedBy)[0];
+    if(m) return [m.uid];
+  }
+  return null;            // nothing known: everyone's, so nothing is hidden
+}
 function wentTogether(e, mem){
-  if(!e.attendedBy || !e.attendedBy.length) return true;
-  return mem.every(m => e.attendedBy.indexOf(m.uid) >= 0);
+  const who = whoWent(e, mem);
+  if(!who) return true;
+  return mem.every(m => who.indexOf(m.uid) >= 0);
 }
 function wentAlone(e, uid, mem){
-  if(!e.attendedBy || !e.attendedBy.length) return false;   // untagged is everyone's
-  if(e.attendedBy.indexOf(uid) < 0) return false;
-  return mem.every(m => m.uid === uid || e.attendedBy.indexOf(m.uid) < 0);
+  const who = whoWent(e, mem);
+  if(!who) return false;                       // unknown belongs to everyone
+  if(who.indexOf(uid) < 0) return false;
+  return mem.every(m => m.uid === uid || who.indexOf(m.uid) < 0);
 }
 function matchesSeenBy(e, sel, mem){
   if(!sel) return true;
@@ -1320,10 +1334,17 @@ function viewReview(){
     + ((d.rating||0) ? '<button type="button" class="starclear" data-act="rate:0">Clear</button>' : '')
     + '</div></label>'
     + ((S.members||[]).length > 1 ? '<label><span>Who saw it?</span><div class="whosaw">'
-    + (S.members||[]).map(function(m){ return '<button type="button" class="who'
-        + ((d.attendedBy||[]).indexOf(m.uid) >= 0 ? ' on' : '')
-        + '" data-act="who:' + m.uid + '">' + esc(m.name || m.email) + '</button>'; }).join('')
-    + '</div></label>' : '')
+    + (S.members||[]).map(function(m){
+        var on = (d.attendedBy||[]).indexOf(m.uid) >= 0;
+        // a tick, because two shades of outline is not a readable difference
+        return '<button type="button" class="who' + (on ? ' on' : '')
+          + '" aria-pressed="' + (on ? 'true' : 'false')
+          + '" data-act="who:' + m.uid + '">'
+          + (on ? '\u2713 ' : '') + esc(m.name || m.email) + '</button>'; }).join('')
+    + '</div>'
+    + '<p class="tiny muted" style="margin:6px 0 0">Tap a name to add or remove it. '
+    + 'Both can be on \u2014 that is a show you saw together.</p>'
+    + '</label>' : '')
     + '<label><span>What did you think?</span><textarea rows="6" data-field="impressions" placeholder="Worth writing down now \u2014 it is the part you will not remember in ten years.">'+esc(d.impressions)+'</textarea></label>'
     + '<div style="display:flex;gap:10px"><button class="btn" style="margin:0" data-act="save">File this show</button>'
     + '<button class="btn ghost" style="margin:0;width:auto;padding:14px 18px" data-act="discard">Discard</button></div></div>';
@@ -2382,8 +2403,12 @@ async function handleClick(ev){
   if(act==="who"){
     if(!S.draft) return;
     const on = S.draft.attendedBy || [], i = on.indexOf(arg);
-    // an entry nobody went to is not a thing, so the last one cannot be turned off
-    if(i >= 0){ if(on.length > 1) on.splice(i, 1); } else on.push(arg);
+    // An entry nobody went to is not a thing, so the last one cannot be turned
+    // off -- but say so. Ignoring the tap is what made this look broken.
+    if(i >= 0){
+      if(on.length > 1) on.splice(i, 1);
+      else { say("Someone has to have gone. Tap the other name to add them."); return; }
+    } else on.push(arg);
     S.draft.attendedBy = on;
     lsSet("cc:lastwho", JSON.stringify(on));
     return render();
