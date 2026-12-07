@@ -17,6 +17,9 @@ export function collection(d,...p){return{__p:p.join("/"),__col:true}}
 export function doc(d,...p){return{__p:p.join("/")}}
 export function query(r){return r} export function where(){return{}} export function limit(){return{}}
 export function arrayUnion(...v){return v} export function arrayRemove(...v){return v}
+// v49 confirms the copy reached the server rather than trusting the local cache
+export async function waitForPendingWrites(){}
+export async function getCountFromServer(c){ const n=(await getDocs(c)).docs.length; return { data:()=>({count:n}) } }
 export function updateDoc(){return Promise.resolve()} export function serverTimestamp(){return 0}
 export function orderBy(){return{}}
 export async function getDoc(r){const v=S[r.__p];return{exists:()=>!!v,data:()=>v||{}}}
