@@ -735,7 +735,7 @@ async function preparePage(file, i){
 }
 
 /* ============ reading a program ============ */
-const BUILD = "v55";
+const BUILD = "v56";
 const KINDS = ["Theatre", "Musical", "Opera", "Classical", "Jazz", "Cabaret", "Dance", "Other"];
 function kindOf(e){ return (e && KINDS.includes(e.kind)) ? e.kind : "Unsorted"; }
 
@@ -1579,10 +1579,14 @@ function viewSeason(){
     + '<p class="small muted" style="margin-top:0">Someone sends you a code; this takes you '
     + 'there. Nothing of yours is deleted \u2014 whatever log you are in now stays exactly as '
     + 'it is, and you can come back to it below.</p>'
+    // .btn is width:100%, which in a flex row squashes the input beside it to a
+    // sliver. Size the button to its text and let the box have the rest.
     + '<div class="row"><input data-field="joincode" placeholder="Invitation code" '
-    + 'autocapitalize="characters" autocorrect="off" spellcheck="false" style="flex:1" value="'
+    + 'autocapitalize="characters" autocorrect="off" spellcheck="false" '
+    + 'style="flex:1 1 auto;min-width:0" value="'
     + esc(S.joinCode || "") + '">'
-    + '<button class="btn" data-act="joinhere"' + (S.busyNote ? ' disabled' : '') + '>Join</button></div>'
+    + '<button class="btn" style="width:auto;flex:0 0 auto;margin:0;padding:13px 22px" '
+    + 'data-act="joinhere"' + (S.busyNote ? ' disabled' : '') + '>Join</button></div>'
     + (S.fieldError && S.fieldError.field === "joincode"
        ? '<p class="small" style="margin:6px 0 0;color:var(--brass)">' + esc(S.fieldError.msg) + '</p>' : '');
 

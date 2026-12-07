@@ -96,6 +96,19 @@ watchers.push(emit); setTimeout(emit,5); return()=>{const i=watchers.indexOf(emi
     return Math.round(i.getBoundingClientRect().top);});
   ok(far > 600,'the code box really is far below the fold (so this matters)',far);
 
+  // .btn is width:100%, so in a flex row it squashed the input to ~25px and
+  // there was visibly nowhere to type. Measure it.
+  const box = await p.evaluate(()=>{
+    const i=document.querySelector('[data-field="joincode"]');
+    const b=document.querySelector('[data-act="joinhere"]');
+    const row=i.parentElement;
+    return { input:Math.round(i.getBoundingClientRect().width),
+             btn:Math.round(b.getBoundingClientRect().width),
+             row:Math.round(row.getBoundingClientRect().width) };});
+  ok(box.input >= 120,'the code box is wide enough to type a code into',box);
+  ok(box.input > box.btn,'the box, not the button, gets the room',box);
+  ok(box.input + box.btn <= box.row + 2,'and they fit the row without overflowing',box);
+
   // press Join with nothing typed, exactly as he did
   await p.click('[data-act="joinhere"]'); await p.waitForTimeout(800);
   const st = await p.evaluate(()=>{const i=document.querySelector('[data-field="joincode"]');
