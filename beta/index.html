@@ -301,7 +301,7 @@ const S = {
   openId: null, openPages: null, query: "", lightbox: null, backupText: "", pasteText: "",
   busy: false, adding: false, moving: false, error: "", toast: "", syncing: false,
   cfg: { key:"", model:"claude-sonnet-5" }, keyDraft: null, modelDraft: null, pageTarget: "tray",
-  dead: false, ask: null, askCancel: null, fieldError: null, copyFailed: null,
+  dead: false, ask: null, nameDraft: null, askCancel: null, fieldError: null, copyFailed: null,
   // the two addresses with an original log behind them
   
   seenBy: null,
@@ -756,7 +756,7 @@ async function preparePage(file, i){
 }
 
 /* ============ reading a program ============ */
-const BUILD = "v58-test";
+const BUILD = "v59-test";
 const KINDS = ["Theatre", "Musical", "Opera", "Classical", "Jazz", "Cabaret", "Dance", "Other"];
 function kindOf(e){ return (e && KINDS.includes(e.kind)) ? e.kind : "Unsorted"; }
 
@@ -1096,6 +1096,40 @@ function visibleLog(){
   return list;
 }
 
+// What someone needs in the first thirty seconds, before they have read
+// anything. Short enough to actually be read, and it goes away for good once
+// they tap Hide -- Stats brings it back.
+function howItWorks(){
+  const shared = (S.members || []).length > 1;
+  return '<div class="guidecard" style="display:block">'
+    + '<div class="row" style="align-items:flex-start">'
+      + '<b style="font-size:16px">How this works</b>'
+      + '<button class="btn sm ghost" style="flex:0 0 auto" data-act="guideread">Hide</button>'
+    + '</div>'
+    + '<p class="small" style="margin:8px 0 0">Three sections across the top:</p>'
+    + '<ul class="small" style="margin:6px 0 0;padding-left:18px">'
+      + '<li><b>The log</b> \u2014 everything you have recorded. Search it from the box here.</li>'
+      + '<li><b>Add a show</b> \u2014 put one in, by photograph or by hand.</li>'
+      + '<li><b>Stats</b> \u2014 what you have seen, backups, and sharing.</li>'
+    + '</ul>'
+    + '<p class="small" style="margin:10px 0 0"><b>To add a show:</b> tap '
+      + '<b>Add a show</b>, then photograph the cover and cast pages of the programme. '
+      + 'It reads the title, date, venue and cast, and you can fix anything it got wrong '
+      + 'before filing. No programme? Type the title and file it \u2014 everything else '
+      + 'can wait.</p>'
+    + (shared
+       ? '<p class="small" style="margin:10px 0 0"><b>You are sharing this log.</b> Each show '
+         + 'records who went: under <b>Who saw it?</b> both names start ticked, and you tap a '
+         + 'name to take it off. In the log, the <b>Both</b> row filters by who was there.</p>'
+       : '<p class="small" style="margin:10px 0 0"><b>Sharing:</b> under <b>Stats</b> you can '
+         + 'invite someone, or enter a code you have been sent. You then both write to the '
+         + 'same log and each show records which of you went.</p>')
+    + '<p class="small muted" style="margin:10px 0 0">'
+      + '<a href="guide.html">The longer guide</a> has the rest \u2014 what to try, what is '
+      + 'known to be rough, and where to send a bug.</p>'
+    + '</div>';
+}
+
 function viewLog(){
   const q = S.query.trim().toLowerCase();
   const list = visibleLog();
@@ -1104,10 +1138,7 @@ function viewLog(){
   // A new tester lands here. The guide was linked from inside Stats, which is the
   // last place anybody looks, so it goes at the top of the log instead -- with a
   // way to put it away, because a banner that never leaves becomes furniture.
-  if (!lsGet("cc:guideread")) h += '<div class="guidecard">'
-    + '<div><b>New here?</b> <a href="guide.html">Read the short guide</a> \u2014 what to try, '
-    + 'what is already known to be rough, and where to send a bug.</div>'
-    + '<button class="btn sm ghost" data-act="guideread">Hide</button></div>';
+  if (!lsGet("cc:guideread")) h += howItWorks();
   const legacy = legacyLog();
   if (legacy) h += '<div class="notice">This browser still holds '+legacy.length+' show'+(legacy.length===1?"":"s")
     + ' from the earlier, unshared version. <button class="btn sm" style="margin-top:10px" data-act="movelegacy"'
@@ -1595,10 +1626,25 @@ function viewSeason(){
     + mem.length + (mem.length === 1 ? ' person' : ' people') + '.</p>';
   mem.forEach(function(m){
     const isMe = m.uid === S.user.uid;
+    // Your name is on every tick, chip and entry you file. It should be the
+    // one you want, not whatever Google happens to hold.
+    if(isMe && S.nameDraft !== null){
+      h += '<div class="row" style="margin:8px 0">'
+        + '<input data-field="membername" maxlength="24" placeholder="What should you be called?" '
+        + 'style="flex:1 1 auto;min-width:0" value="' + esc(S.nameDraft) + '">'
+        + '<button class="btn" style="width:auto;flex:0 0 auto;margin:0;padding:13px 18px" '
+        + 'data-act="savename"' + (S.busyNote ? ' disabled' : '') + '>Save</button>'
+        + '<button class="btn ghost" style="width:auto;flex:0 0 auto;margin:0;padding:13px 14px" '
+        + 'data-act="cancelname">Cancel</button></div>'
+        + '<p class="tiny muted" style="margin:0 0 10px">This is how you appear to everyone '
+        + 'in the log, including on shows you have already filed.</p>';
+      return;
+    }
     h += '<div class="kv"><span>' + esc(m.name || m.email || "Someone")
       + (isMe ? ' <span class="muted">(you)</span>' : '') + '</span><i class="lead"></i>'
       + '<span>' + (isMe
-          ? '<button class="btn sm ghost" data-act="leavelog">Leave</button>'
+          ? '<button class="btn sm ghost" data-act="rename">Rename</button> '
+            + '<button class="btn sm ghost" data-act="leavelog">Leave</button>'
           : '<span class="muted tiny">' + esc(m.email || "") + '</span>')
       + '</span></div>';
   });
@@ -1675,6 +1721,12 @@ function viewSeason(){
         + ((S.copyFailed||[]).length > 12 ? '<li>and ' + (S.copyFailed.length - 12) + ' more</li>' : '')
         + '</ul>';
     }
+  }
+
+  // Directions you cannot find again are worse than none.
+  if(lsGet("cc:guideread")){
+    h += '<div class="hr"></div>'
+      + '<button class="btn ghost" data-act="showhow">Show the directions again</button>';
   }
 
   h += '<div class="hr"></div><div class="eyebrow">Your account</div>'
@@ -2306,6 +2358,25 @@ async function handleClick(ev){
     return;
   }
   if(act==="copyinvite"){ return copyText(S.inviteCode); }
+  if(act==="rename"){
+    const me = (S.members || []).filter(m => m.uid === S.user.uid)[0];
+    S.nameDraft = (me && me.name) || firstName(S.user) || "";
+    return render();
+  }
+  if(act==="cancelname"){ S.nameDraft = null; return render(); }
+  if(act==="savename"){
+    if(S.busyNote) return;
+    const name = (S.nameDraft || "").trim();
+    if(!name) return failAt("Type the name you want to appear under.", "membername");
+    S.busyNote = "Saving your name\u2026"; render();
+    try {
+      await withTimeout(setDoc(memberDoc(S.logId, S.user.uid), { name }, { merge:true }),
+        15000, "Your name");
+      S.nameDraft = null; S.busyNote = "";
+      say("You now appear as " + name + ".");
+    } catch(err){ S.busyNote = ""; fail(err.message || err.code); }
+    return render();
+  }
   if(act==="joinhere"){
     if(S.busyNote) return;
     if(!(S.joinCode || "").trim()) return failAt("Type the invitation code first.", "joincode");
@@ -2416,6 +2487,12 @@ async function handleClick(ev){
   }
   if(act==="seenby"){ S.seenBy = (arg === "all" ? null : arg); return render(); }
   if(act==="guideread"){ lsSet("cc:guideread", "1"); return render(); }
+  if(act==="showhow"){
+    try { localStorage.removeItem("cc:guideread"); } catch {}
+    S.tab = "log"; S.openId = null;
+    say("The directions are back at the top of the log.");
+    return render();
+  }
   if(act==="reconnect"){ location.reload(); return; }
   if(act==="open"){
     pushView(); S.openId = arg; S.openPages = null; render();
@@ -2643,6 +2720,9 @@ appEl.addEventListener("input", ev => {
   const val = ev.target.value;
   if(f==="query"){ S.query = val; return render(); }
   if(f==="paste"){ S.pasteText = val; return; }
+  if(f==="membername"){ S.nameDraft = val;
+    if(S.fieldError && S.fieldError.field === "membername"){ S.fieldError = null; render(); }
+    return; }
   if(f==="joincode"){ S.joinCode = val;
     if(S.fieldError && S.fieldError.field === "joincode"){ S.fieldError = null; render(); }
     return; }
