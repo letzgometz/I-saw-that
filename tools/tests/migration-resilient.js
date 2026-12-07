@@ -4,15 +4,16 @@
 // a second run copies the gap rather than starting over.
 const fs = require('fs'), vm = require('vm');
 const src = fs.readFileSync(process.env.BUILD || '/home/claude/i-saw-that/index.html','utf8');
-const body = src.slice(src.indexOf('async function copyEverything(){') >= 0
-  ? src.indexOf('async function copyEverything(){')
-  : src.indexOf('async function migrateLegacy(){'));
+// the copy routine, whatever it is called in this build
+const start = [/async function copyEverything\(/, /async function migrateLegacy\(/]
+  .map(re => src.search(re)).find(i => i >= 0);
+const body = src.slice(start);
 const code = body.slice(0, body.indexOf('\n}\n') + 3);
 
 let bad = 0;
 const ok = (c,m,x) => { console.log((c?'  PASS  ':'  FAIL  ')+m+(c?'':'  -> '+JSON.stringify(x))); if(!c) bad++; };
 
-function run({ total, failOn = [], already = [], serverHas = null }){
+function run({ total, failOn = [], already = [], serverHas = null, withPages = false }){
   const legacy = Array.from({length: total}, (_, i) => ({
     id: 's' + i, data: () => ({ title: 'Show ' + i })
   }));
@@ -47,20 +48,29 @@ function run({ total, failOn = [], already = [], serverHas = null }){
       written.push(ref.id);
     },
   };
+  ctx.WITHPAGES = withPages;
   ctx.globalThis = ctx;
-  return vm.runInNewContext(code + '\ncopyEverything()', ctx)
+  return vm.runInNewContext(code + '\ncopyEverything(WITHPAGES)', ctx)
     .then(r => ({ ...r, written, pagesWritten }));
 }
 
 (async () => {
   // the actual failure: a show mid-run that no batch will carry
-  let r = await run({ total: 10, failOn: ['s4'] });
+  let r = await run({ total: 10, failOn: ['s4'], withPages: true });
   ok(r.moved === 9, 'one unwriteable show costs only that show', r.moved);
   ok(r.total === 10, 'the run still reports the true total', r.total);
   ok(r.failed.length === 1 && /Show 4/.test(r.failed[0]) && /too large/.test(r.failed[0]),
      'the failure is named, with the reason', r.failed);
   ok(r.written.includes('s9'), 'shows after the bad one are still copied', r.written);
   ok(r.pagesWritten.length === 9, 'pages follow the shows that made it', r.pagesWritten.length);
+
+  // 296 MB of programme photographs must not ride along by default
+  r = await run({ total: 10 });
+  ok(r.moved === 10, 'the default copy still brings every show', r.moved);
+  ok(r.pagesWritten.length === 0 && r.pages === 0,
+     'but leaves the programme images behind unless asked', r.pagesWritten.length);
+  r = await run({ total: 10, withPages: true });
+  ok(r.pages === 10, 'and brings them when asked', r.pages);
 
   // several bad ones, scattered
   r = await run({ total: 20, failOn: ['s0','s7','s19'] });

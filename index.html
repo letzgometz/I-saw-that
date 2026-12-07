@@ -461,6 +461,33 @@ function reportCopy(r){
 // where it stood. Now each write stands alone, a failure is recorded rather
 // than fatal, and anything already copied is skipped so this can be run again
 // to fetch only the gap.
+// 57 shows arrived with their programme pages before the copy began leaving
+// them out. This gives that space back. It deletes pages in THIS log only --
+// the original log is a different collection and is never touched.
+async function dropPagesHere(){
+  let gone = 0, kept = 0;
+  const shows = (await getDocs(showsCol())).docs;
+  for(let i = 0; i < shows.length; i++){
+    if(i % 5 === 0){
+      S.busyNote = "Clearing programme images \u2014 " + (i + 1) + " of " + shows.length;
+      render(); await new Promise(r => setTimeout(r, 0));
+    }
+    const d = shows[i];
+    try {
+      const ps = await getDocs(pagesCol(d.id));
+      for(const pg of ps.docs){
+        try { await deleteDoc(pg.ref); gone++; } catch { kept++; }
+      }
+      if(ps.docs.length) await setDoc(showDoc(d.id), { ...d.data(), pageCount: 0 });
+    } catch { kept++; }
+  }
+  S.busyNote = "Finishing \u2014 leave this open."; render();
+  await new Promise(r => setTimeout(r, 0));
+  try { await waitForPendingWrites(db); } catch {}
+  S.busyNote = "";
+  return { gone, kept };
+}
+
 // Closing the window mid-copy is what cost 561 shows. Ask first.
 let holdWindow = null;
 function holdTheWindow(on){
@@ -472,12 +499,15 @@ function holdTheWindow(on){
   }
 }
 
-async function migrateLegacy(){
+async function migrateLegacy(withPages){
   holdTheWindow(true);
-  try { return await copyEverything(); } finally { holdTheWindow(false); }
+  try { return await copyEverything(withPages); } finally { holdTheWindow(false); }
 }
 
-async function copyEverything(){
+// withPages is off unless asked for. The programme photographs are ~296 MB of
+// base64 across the archive; a second copy of them would eat most of the 1 GiB
+// free tier to no purpose. The originals are never touched either way.
+async function copyEverything(withPages){
   let docs = [];
   try { docs = (await getDocs(collection(db, "shows"))).docs; }
   catch(err){ return { moved:0, pages:0, failed:[], total:0, unreadable:true }; }
@@ -500,7 +530,7 @@ async function copyEverything(){
     catch(err){ failed.push((data.title || d.id) + " \u2014 " + (err.message || err.code)); continue; }
 
     // pages one at a time: a single picture that will not go cannot take the show with it
-    try {
+    if(withPages) try {
       const ps = await getDocs(collection(db, "shows", d.id, "pages"));
       for(const pg of ps.docs){
         try { await setDoc(pageDoc(d.id, pg.data().n || 0), pg.data()); pages++; } catch {}
@@ -599,7 +629,7 @@ async function preparePage(file, i){
 }
 
 /* ============ reading a program ============ */
-const BUILD = "v49";
+const BUILD = "v50";
 const KINDS = ["Theatre", "Musical", "Opera", "Classical", "Jazz", "Cabaret", "Dance", "Other"];
 function kindOf(e){ return (e && KINDS.includes(e.kind)) ? e.kind : "Unsorted"; }
 
@@ -1410,7 +1440,17 @@ function viewSeason(){
       + 'that this one does not. Safe to run as often as you like \u2014 it skips what is already '
       + 'here and never changes the original.</p>'
       + '<button class="btn ghost" data-act="copyrest"' + (S.busyNote ? ' disabled' : '')
-      + '>Copy anything still missing</button>';
+      + '>Copy anything still missing</button>'
+      + '<p class="small muted" style="margin:10px 0 0">Programme images are left behind: they '
+      + 'are most of the size of the archive and nothing here needs them. The originals keep '
+      + 'theirs.</p>'
+      + '<details class="adv"><summary>More</summary>'
+      + '<button class="btn ghost" data-act="copyrest:images"' + (S.busyNote ? ' disabled' : '')
+      + '>Copy with programme images too</button>'
+      + '<button class="btn ghost" style="margin-top:8px" data-act="droppages"'
+      + (S.busyNote ? ' disabled' : '') + '>Remove programme images from this log</button>'
+      + '<p class="small muted">Removing them frees the space again. It only touches this log.</p>'
+      + '</details>';
     if((S.copyFailed || []).length){
       h += '<p class="small" style="margin-top:12px;color:var(--brass)">These would not copy:</p>'
         + '<ul class="small muted" style="padding-left:18px;margin:6px 0 0">'
@@ -2062,9 +2102,25 @@ async function handleClick(ev){
     if(S.busyNote) return;
     S.copyFailed = null;
     S.busyNote = "Looking at the original log\u2026"; render();
-    const r = await migrateLegacy();
+    const r = await migrateLegacy(arg === "images");
     S.busyNote = "";
     reportCopy(r);
+    return render();
+  }
+  if(act==="droppages"){
+    if(S.busyNote) return;
+    if(!await ask("Remove the programme images from this log? The original log keeps its own.",
+                  "Remove them")) return;
+    S.copyFailed = null;
+    S.busyNote = "Clearing programme images\u2026"; render();
+    try {
+      const r = await dropPagesHere();
+      say(r.gone
+        ? "Removed " + r.gone + (r.gone === 1 ? " programme image" : " programme images")
+          + " from this log." + (r.kept ? " " + r.kept + " would not go." : "")
+        : "There were no programme images in this log.");
+    } catch(err){ fail("Could not clear them: " + (err.message || err.code)); }
+    S.busyNote = "";
     return render();
   }
   if(act==="rate"){ if(S.draft){ S.draft.rating = +arg || 0; } return render(); }
