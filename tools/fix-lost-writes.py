@@ -17,7 +17,7 @@ the page was killed outright.
 
 Idempotent. Run against either build.
 """
-import sys
+import re, sys
 
 def patch(path):
     s = open(path).read()
@@ -123,24 +123,33 @@ async function replayUnsent(){
   if(act==="reconnect"){ location.reload(); return; }"""); n += 1
 
     # ---- replay once the log is open; a listener that dies says so properly ----
-    old = """      if (!(S.tab === "add" && S.draft) && !(S.tab === "season" && (S.keyDraft !== null || S.modelDraft !== null))) render();
-    }, err => {
-      if (err.code === "permission-denied") { S.phase = "denied"; render(); }"""
-    assert old in s, "snapshot"
-    s = s.replace(old, """      if (!(S.tab === "add" && S.draft) && !(S.tab === "season" && (S.keyDraft !== null || S.modelDraft !== null))) render();
-      if (!replayed) { replayed = true; replayUnsent(); }
-    }, err => {
-      if (deadClient(err)) { S.dead = true; S.phase = "app"; render(); }
-      else if (err.code === "permission-denied") { S.phase = "denied"; render(); }"""); n += 1
+    # The two builds nest this differently, so match the statement and keep its indent.
+    def after(pattern, addition, label):
+        nonlocal s, n
+        m = re.search(r"^([ \t]*)" + re.escape(pattern) + r"$", s, re.M)
+        assert m, label
+        s = s[:m.end()] + "\n" + m.group(1) + addition + s[m.end():]; n += 1
 
-    old = """    S.user = user; S.entries = []; S.openId = null; S.draft = null;"""
-    assert old in s, "replayed flag"
-    s = s.replace(old, old + """
-    replayed = false;"""); n += 1
+    def before(pattern, addition, label):
+        nonlocal s, n
+        m = re.search(r"^([ \t]*)" + re.escape(pattern) + r"$", s, re.M)
+        assert m, label
+        s = s[:m.start()] + m.group(1) + addition + "\n" + s[m.start():]; n += 1
 
-    old = "let db = null, auth = null, unsub = null, unsubCfg = null, toastTimer = null;"
-    assert old in s, "globals"
-    s = s.replace(old, "let db = null, auth = null, unsub = null, unsubCfg = null, toastTimer = null, replayed = false;"); n += 1
+    after('if (!(S.tab === "add" && S.draft) && !(S.tab === "season" && (S.keyDraft !== null || S.modelDraft !== null))) render();',
+          'if (!replayed) { replayed = true; replayUnsent(); }', "snapshot")
+
+    # a dead client is not a permissions problem and must not look like one
+    before('if (err.code === "permission-denied") { S.phase = "denied"; render(); }',
+           'if (deadClient(err)) { S.dead = true; S.phase = "app"; return render(); }', "listener error")
+
+    m = re.search(r"^([ \t]*)S\.user = user;.*S\.draft = null;$", s, re.M)
+    assert m, "replayed flag"
+    s = s[:m.end()] + "\n" + m.group(1) + "replayed = false;" + s[m.end():]; n += 1
+
+    m = re.search(r"^let db = null,.*toastTimer = null;$", s, re.M)
+    assert m, "globals"
+    s = s[:m.end()-1] + ", replayed = false;" + s[m.end():]; n += 1
 
     # The live listener is the free, always-on version of a connection check: when
     # the client shuts down it errors out whether or not anybody is looking, and the
