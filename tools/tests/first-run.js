@@ -28,6 +28,12 @@ export function where(){ return {}; }
 export function limit(){ return {}; }
 export function arrayUnion(...v){ return v; }
 export function arrayRemove(...v){ return v; }
+// v49 confirms the copy reached the server rather than trusting the local cache
+export async function waitForPendingWrites(){ }
+export async function getCountFromServer(c){
+  const n = (await getDocs(c)).docs.length;
+  return { data: () => ({ count: n }) };
+}
 export function updateDoc(){ return Promise.resolve(); }
 export function serverTimestamp(){ return Date.now(); }
 export function orderBy(){ return {}; }

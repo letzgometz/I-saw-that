@@ -69,6 +69,9 @@
   .colophon{display:flex;justify-content:center;flex-wrap:wrap;margin:10px 0 0;
     font-size:12px;font-stretch:80%;color:var(--muted);letter-spacing:.02em}
   .colophon span + span{margin-left:11px;padding-left:11px;border-left:1px solid var(--line)}
+  .colosign{background:none;border:0;font-family:var(--text);font-size:inherit;color:var(--muted);
+    cursor:pointer;padding:0;text-decoration:underline;text-underline-offset:2px}
+  .colosign:hover{color:var(--brass)}
   .lights{background:none;border:0;color:var(--muted);font:inherit;font-size:11px;font-stretch:80%;
     padding:4px 0;cursor:pointer;display:block;margin:6px auto 0;letter-spacing:.04em}
   .lights:hover{color:var(--brass)}
@@ -278,7 +281,7 @@ import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signO
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { initializeFirestore, getFirestore, persistentLocalCache, persistentMultipleTabManager,
   collection, doc, onSnapshot, getDoc, getDocs, setDoc, updateDoc, deleteDoc, writeBatch,
-  query, where, limit, arrayUnion, arrayRemove }
+  query, where, limit, arrayUnion, arrayRemove, waitForPendingWrites, getCountFromServer }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 // House lights: paper by default, lamplight when asked, remembered per device.
@@ -290,12 +293,17 @@ import { initializeFirestore, getFirestore, persistentLocalCache, persistentMult
 })();
 
 /* ============ state ============ */
+const ORIGINALS = ["ericpeterbrown@gmail.com", "janinepaver@gmail.com"];
+
 const S = {
   phase: "loading", user: null, tab: "log", entries: [], pending: [], draft: null,
+  backupNote: "", backupOk: false,
   openId: null, openPages: null, query: "", lightbox: null, backupText: "", pasteText: "",
   busy: false, adding: false, moving: false, error: "", toast: "", syncing: false,
   cfg: { key:"", model:"claude-sonnet-5" }, keyDraft: null, modelDraft: null, pageTarget: "tray",
-  dead: false, ask: null,
+  dead: false, ask: null, copyFailed: null,
+  // the two addresses with an original log behind them
+  
   seenBy: null,
   kindFilter: "All", sort: "new", mergeWith: null, mergeChecked: false, busyNote: "", lastSkipped: null, dupDismissed: {}, selectMode: false, picked: {}, dupLoose: false,
   logId: null, log: null, members: [], legacyCount: null, joinCode: "", inviteEmail: "", logNameDraft: "", inviteCode: ""
@@ -419,27 +427,129 @@ async function countLegacy(){
   catch { return 0; }
 }
 
-async function migrateLegacy(){
-  const snap = await getDocs(collection(db, "shows"));
-  const docs = snap.docs;
-  let moved = 0, pages = 0;
-  for(let i = 0; i < docs.length; i++){
-    if(i % 10 === 0){
-      S.busyNote = "Copying your archive \u2014 " + i + " of " + docs.length;
+// Say plainly what arrived and what did not. A copy that quietly brings 57 of
+// 618 and calls it done is worse than one that admits the gap.
+function reportCopy(r){
+  if(r.unreadable) return fail("Could not read the original log from here.");
+  const bits = [];
+  // r.moved counts writes issued; r.confirmed counts what the server actually
+  // holds. They differ when an upload was cut short, which is the bug that
+  // lost 561 shows, so the confirmed number is the one worth saying.
+  if(r.confirmed != null && r.moved && r.confirmed < r.moved){
+    S.copyFailed = (r.failed || []).concat(
+      "Only " + r.confirmed + " of " + r.moved + " reached the server. Run this again.");
+    return fail("The upload was cut short \u2014 " + r.confirmed + " of " + r.moved
+      + " shows are on the server. Nothing was lost from the original; run the copy again "
+      + "and it will pick up where it stopped.");
+  }
+  if(r.moved) bits.push(r.moved + (r.moved === 1 ? " show" : " shows"));
+  if(r.pages) bits.push(r.pages + (r.pages === 1 ? " programme page" : " programme pages"));
+  if(r.skipped) bits.push(r.skipped + " already here");
+  if((r.failed || []).length){
+    S.copyFailed = r.failed;
+    return fail("Copied " + (bits.join(", ") || "nothing") + ". "
+      + r.failed.length + (r.failed.length === 1 ? " show" : " shows")
+      + " would not copy \u2014 they are listed under Stats, and the originals are untouched.");
+  }
+  say(bits.length ? "Copied " + bits.join(", ") + "." : "Nothing left to copy.");
+}
+
+// Copying 618 shows must not be all-or-nothing. It used to write each show and
+// every one of its pages as a single batch inside a single try/catch, so one
+// show a batch could not carry -- a batch is capped at 10 MiB and the programme
+// photographs live base64 inside the documents -- threw and stopped the run
+// where it stood. Now each write stands alone, a failure is recorded rather
+// than fatal, and anything already copied is skipped so this can be run again
+// to fetch only the gap.
+// 57 shows arrived with their programme pages before the copy began leaving
+// them out. This gives that space back. It deletes pages in THIS log only --
+// the original log is a different collection and is never touched.
+async function dropPagesHere(){
+  let gone = 0, kept = 0;
+  const shows = (await getDocs(showsCol())).docs;
+  for(let i = 0; i < shows.length; i++){
+    if(i % 5 === 0){
+      S.busyNote = "Clearing programme images \u2014 " + (i + 1) + " of " + shows.length;
       render(); await new Promise(r => setTimeout(r, 0));
     }
-    const d = docs[i];
-    const b = writeBatch(db);
-    b.set(showDoc(d.id), d.data());
+    const d = shows[i];
     try {
-      const ps = await getDocs(collection(db, "shows", d.id, "pages"));
-      ps.forEach(pg => { b.set(pageDoc(d.id, pg.data().n || 0), pg.data()); pages++; });
-    } catch {}
-    await b.commit();
-    moved++;
+      const ps = await getDocs(pagesCol(d.id));
+      for(const pg of ps.docs){
+        try { await deleteDoc(pg.ref); gone++; } catch { kept++; }
+      }
+      if(ps.docs.length) await setDoc(showDoc(d.id), { ...d.data(), pageCount: 0 });
+    } catch { kept++; }
   }
+  S.busyNote = "Finishing \u2014 leave this open."; render();
+  await new Promise(r => setTimeout(r, 0));
+  try { await waitForPendingWrites(db); } catch {}
   S.busyNote = "";
-  return { moved, pages };
+  return { gone, kept };
+}
+
+// Closing the window mid-copy is what cost 561 shows. Ask first.
+let holdWindow = null;
+function holdTheWindow(on){
+  if(on && !holdWindow){
+    holdWindow = e => { e.preventDefault(); e.returnValue = ""; return ""; };
+    addEventListener("beforeunload", holdWindow);
+  } else if(!on && holdWindow){
+    removeEventListener("beforeunload", holdWindow); holdWindow = null;
+  }
+}
+
+async function migrateLegacy(withPages){
+  holdTheWindow(true);
+  try { return await copyEverything(withPages); } finally { holdTheWindow(false); }
+}
+
+// withPages is off unless asked for. The programme photographs are ~296 MB of
+// base64 across the archive; a second copy of them would eat most of the 1 GiB
+// free tier to no purpose. The originals are never touched either way.
+async function copyEverything(withPages){
+  let docs = [];
+  try { docs = (await getDocs(collection(db, "shows"))).docs; }
+  catch(err){ return { moved:0, pages:0, failed:[], total:0, unreadable:true }; }
+
+  const have = new Set();
+  try { (await getDocs(showsCol())).forEach(d => have.add(d.id)); } catch {}
+
+  let moved = 0, pages = 0, skipped = 0;
+  const failed = [];
+  for(let i = 0; i < docs.length; i++){
+    if(i % 5 === 0){
+      S.busyNote = "Copying your archive \u2014 " + (i + 1) + " of " + docs.length
+        + (failed.length ? " (" + failed.length + " would not copy)" : "");
+      render(); await new Promise(r => setTimeout(r, 0));
+    }
+    const d = docs[i], data = d.data() || {};
+    if(have.has(d.id)){ skipped++; continue; }
+
+    try { await setDoc(showDoc(d.id), data); moved++; }
+    catch(err){ failed.push((data.title || d.id) + " \u2014 " + (err.message || err.code)); continue; }
+
+    // pages one at a time: a single picture that will not go cannot take the show with it
+    if(withPages) try {
+      const ps = await getDocs(collection(db, "shows", d.id, "pages"));
+      for(const pg of ps.docs){
+        try { await setDoc(pageDoc(d.id, pg.data().n || 0), pg.data()); pages++; } catch {}
+      }
+    } catch {}
+  }
+  // Every await above resolved against the local cache, which is NOT the
+  // server. This is where the upload actually happens, and on a large archive
+  // it is by far the slow part -- so say so rather than looking stalled.
+  S.busyNote = "Uploading to the server \u2014 the slow part. Leave this open.";
+  render(); await new Promise(r => setTimeout(r, 0));
+  let confirmed = null;
+  try {
+    await waitForPendingWrites(db);
+    confirmed = (await getCountFromServer(showsCol())).data().count;
+  } catch(err){ failed.push("Upload did not finish \u2014 " + (err.message || err.code)); }
+
+  S.busyNote = "";
+  return { moved, pages, failed, skipped, confirmed, total: docs.length };
 }
 
 /* ============ dates ============ */
@@ -519,7 +629,7 @@ async function preparePage(file, i){
 }
 
 /* ============ reading a program ============ */
-const BUILD = "v47-test";
+const BUILD = "v50-test";
 const KINDS = ["Theatre", "Musical", "Opera", "Classical", "Jazz", "Cabaret", "Dance", "Other"];
 function kindOf(e){ return (e && KINDS.includes(e.kind)) ? e.kind : "Unsorted"; }
 
@@ -1222,6 +1332,8 @@ function viewSeason(){
     + '<div class="grid2" style="margin-bottom:10px"><button class="btn" style="margin:0" data-act="backup:log">Backup — log only</button>'
     + '<button class="btn outline" style="margin:0" data-act="backup:full">Backup — with pages</button></div>'
     + '<button class="btn ghost" data-act="csv">Spreadsheet (CSV)</button>';
+  if(S.backupNote) h += '<p class="small" style="margin:0 0 4px;color:var(--brass)">'
+    + (S.backupOk ? '\u2713 ' : '') + esc(S.backupNote) + '</p>';
   if(S.backupText) h += '<div style="margin:14px 0"><div class="row" style="margin-bottom:8px"><span class="tiny muted">'+(S.backupText.length/1024).toFixed(0)+' KB of text</span><span>'
     + '<button class="btn sm" data-act="copy">Copy all</button> <button class="btn sm ghost" data-act="closebackup">Close</button></span></div>'
     + '<textarea rows="6" readonly onfocus="this.select()">'+esc(S.backupText)+'</textarea></div>';
@@ -1320,6 +1432,34 @@ function viewSeason(){
   // Nobody needs a key to use this: programme reading runs on the shared
   // allowance. The field stays reachable, because the message shown when the
   // allowance runs out sends people here \u2014 but folded, not in the way.
+  // Only the two people with an original log see this; for everybody else there
+  // is nothing on the other side of it.
+  if(ORIGINALS.indexOf((S.user && S.user.email) || "") >= 0){
+    h += '<div class="hr"></div><div class="eyebrow">Your original log</div>'
+      + '<p class="small muted" style="margin-top:0">Copies across anything the original log has '
+      + 'that this one does not. Safe to run as often as you like \u2014 it skips what is already '
+      + 'here and never changes the original.</p>'
+      + '<button class="btn ghost" data-act="copyrest"' + (S.busyNote ? ' disabled' : '')
+      + '>Copy anything still missing</button>'
+      + '<p class="small muted" style="margin:10px 0 0">Programme images are left behind: they '
+      + 'are most of the size of the archive and nothing here needs them. The originals keep '
+      + 'theirs.</p>'
+      + '<details class="adv"><summary>More</summary>'
+      + '<button class="btn ghost" data-act="copyrest:images"' + (S.busyNote ? ' disabled' : '')
+      + '>Copy with programme images too</button>'
+      + '<button class="btn ghost" style="margin-top:8px" data-act="droppages"'
+      + (S.busyNote ? ' disabled' : '') + '>Remove programme images from this log</button>'
+      + '<p class="small muted">Removing them frees the space again. It only touches this log.</p>'
+      + '</details>';
+    if((S.copyFailed || []).length){
+      h += '<p class="small" style="margin-top:12px;color:var(--brass)">These would not copy:</p>'
+        + '<ul class="small muted" style="padding-left:18px;margin:6px 0 0">'
+        + S.copyFailed.slice(0,12).map(function(t){ return '<li>' + esc(t) + '</li>'; }).join('')
+        + ((S.copyFailed||[]).length > 12 ? '<li>and ' + (S.copyFailed.length - 12) + ' more</li>' : '')
+        + '</ul>';
+    }
+  }
+
   h += '<div class="hr"></div><div class="eyebrow">Your account</div>'
     + '<p class="small muted" style="margin-top:0">Signed in as ' + esc(S.user && S.user.email) + '.</p>'
     + '<button class="btn ghost" data-act="signout">Sign out</button>'
@@ -1387,7 +1527,8 @@ function render(){
     + '<span>' + esc((S.log && S.log.name) || "my log") + '</span>'
     + ((S.members||[]).length > 1 ? '<span>shared</span>' : '')
     + '<span>' + (S.syncing ? "syncing" : "saved") + '</span>'
-    + '<span>' + BUILD + '</span></div>'
+    + '<span>' + BUILD + '</span>'
+    + '<button class="colosign" data-act="signout">sign out</button></div>'
     + '<button class="lights" data-act="lights">' + (lightsDown ? "Raise the houselights" : "Dim the houselights") + '</button>'
     + '<div class="rule"></div>';
   if(S.dead){
@@ -1915,7 +2056,7 @@ async function handleClick(ev){
       const r = await migrateLegacy();
       S.busyNote = ""; S.legacyCount = null;
       openLog(id);
-      say("Copied " + r.moved + " shows and " + r.pages + " programme pages into your log");
+      reportCopy(r);
     } catch(err){ S.busyNote = ""; fail("The copy stopped partway: " + (err.message || err.code) + ". Nothing was removed from the original."); }
     return;
   }
@@ -1958,6 +2099,31 @@ async function handleClick(ev){
     return render();
   }
   if(act==="clearerr"){ S.error = ""; return render(); }
+  if(act==="copyrest"){
+    if(S.busyNote) return;
+    S.copyFailed = null;
+    S.busyNote = "Looking at the original log\u2026"; render();
+    const r = await migrateLegacy(arg === "images");
+    S.busyNote = "";
+    reportCopy(r);
+    return render();
+  }
+  if(act==="droppages"){
+    if(S.busyNote) return;
+    if(!await ask("Remove the programme images from this log? The original log keeps its own.",
+                  "Remove them")) return;
+    S.copyFailed = null;
+    S.busyNote = "Clearing programme images\u2026"; render();
+    try {
+      const r = await dropPagesHere();
+      say(r.gone
+        ? "Removed " + r.gone + (r.gone === 1 ? " programme image" : " programme images")
+          + " from this log." + (r.kept ? " " + r.kept + " would not go." : "")
+        : "There were no programme images in this log.");
+    } catch(err){ fail("Could not clear them: " + (err.message || err.code)); }
+    S.busyNote = "";
+    return render();
+  }
   if(act==="rate"){ if(S.draft){ S.draft.rating = +arg || 0; } return render(); }
   if(act==="who"){
     if(!S.draft) return;
@@ -2053,10 +2219,14 @@ async function handleClick(ev){
     S.busyNote = "";
     const mb = S.backupText.length / 1048576;
     const ok = download(S.backupText, "i-saw-that-" + new Date().toISOString().slice(0,10) + ".json", "application/json");
-    S.error = "Backup ready \u2014 " + mb.toFixed(1) + " MB. "
-      + (ok ? "Check your downloads. " : "This browser would not download it. ")
-      + (mb > 4 ? "Too large to copy as text, so use a computer if the file did not arrive."
-                : "You can also copy it from the box below.");
+    S.backupNote = (ok ? "Saved \u2014 " : "This browser would not download it \u2014 ")
+      + mb.toFixed(1) + " MB, " + S.entries.length
+      + (S.entries.length === 1 ? " show" : " shows")
+      + (arg === "full" ? ", programme pages included." : ", without programme pages.")
+      + (ok ? " Look in your downloads for i-saw-that-"
+              + new Date().toISOString().slice(0,10) + ".json." : "")
+      + (mb > 4 ? " Too large to copy as text." : " You can also copy it from the box below.");
+    S.backupOk = ok;
     return render();
   }
   if(act==="classify") return classifyUnsorted();
@@ -2163,7 +2333,7 @@ async function handleClick(ev){
   if(act==="clearskipped"){ S.lastSkipped = null; return render(); }
   if(act==="csv") return exportCsv();
   if(act==="copy") return copyText(S.backupText);
-  if(act==="closebackup"){ S.backupText = ""; return render(); }
+  if(act==="closebackup"){ S.backupText = ""; S.backupNote = ""; return render(); }
   if(act==="restorepaste") return restoreFromText(S.pasteText);
   if(act==="restorefile"){ document.getElementById("restoreInput").click(); return; }
   if(act==="savekey"){
