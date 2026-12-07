@@ -64,11 +64,11 @@ function run({ total, failOn = [], already = [], serverHas = null, withPages = f
   ok(r.written.includes('s9'), 'shows after the bad one are still copied', r.written);
   ok(r.pagesWritten.length === 9, 'pages follow the shows that made it', r.pagesWritten.length);
 
-  // 296 MB of programme photographs must not ride along by default
+  // 296 MB of program photographs must not ride along by default
   r = await run({ total: 10 });
   ok(r.moved === 10, 'the default copy still brings every show', r.moved);
   ok(r.pagesWritten.length === 0 && r.pages === 0,
-     'but leaves the programme images behind unless asked', r.pagesWritten.length);
+     'but leaves the program images behind unless asked', r.pagesWritten.length);
   r = await run({ total: 10, withPages: true });
   ok(r.pages === 10, 'and brings them when asked', r.pages);
 
