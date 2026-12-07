@@ -83,11 +83,16 @@ watchers.push(emit);setTimeout(emit,5);return()=>{const i=watchers.indexOf(emit)
   // the log shows it, and filters on it
   const log = await p.evaluate(()=>document.body.innerText);
   ok(/A Solo Night/.test(log),'it appears in the log');
-  ok(/Seen by anyone/.test(log),'a seen-by filter is offered');
+  ok(/Both/.test(log),'a seen-by filter is offered');
   await p.click('[data-act="seenby:kath"]'); await p.waitForTimeout(300);
   const kathList = await p.evaluate(()=>[...document.querySelectorAll('.stub')].map(x=>x.innerText));
   ok(!kathList.some(t=>/A Solo Night/.test(t)),"Kathleen's view hides the night she missed",kathList);
-  ok(kathList.some(t=>/An Older Entry/.test(t)),'but keeps entries filed before the question existed',kathList);
+  // since v55 the three categories partition the log, so an untagged entry --
+  // which belongs to everyone -- is 'both', not one person's
+  ok(!kathList.some(t=>/An Older Entry/.test(t)),'and an untagged entry is not hers alone',kathList);
+  await p.click('[data-act="seenby:both"]'); await p.waitForTimeout(300);
+  const bothList = await p.evaluate(()=>[...document.querySelectorAll('.stub')].map(x=>x.innerText));
+  ok(bothList.some(t=>/An Older Entry/.test(t)),'entries filed before the question are kept under Both',bothList);
   await p.click('[data-act="seenby:john"]'); await p.waitForTimeout(250);
   const johnList = await p.evaluate(()=>[...document.querySelectorAll('.stub')].map(x=>x.innerText));
   ok(johnList.some(t=>/A Solo Night/.test(t)),"John's view keeps it",johnList);

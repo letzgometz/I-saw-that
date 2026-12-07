@@ -119,8 +119,15 @@ watchers.push(emit); setTimeout(emit,5); return()=>{const i=watchers.indexOf(emi
 
   const chips = await p.evaluate(()=>[...document.querySelectorAll('[data-act^="seenby:"]')]
     .map(x=>({act:x.getAttribute('data-act'),text:x.textContent.trim()})));
-  ok(chips.length===3,'a shared log offers "seen by anyone" plus each person',chips);
-  ok(/Seen by anyone/.test(chips[0].text),'"Seen by anyone" comes first',chips[0]);
+  ok(chips.length===3,'three categories: both, and each person alone',chips);
+  ok(/^Both/.test(chips[0].text),'"Both" comes first -- the "ours" of yours, mine and ours',chips[0]);
+  ok(/^John/.test(chips[1].text)&&/^Kathleen/.test(chips[2].text),'then each of them',chips);
+
+  // the three must PARTITION the log: every show in exactly one category
+  const counts = chips.map(c=>parseInt(c.text.match(/(\d+)$/)[1],10));
+  ok(counts[0]+counts[1]+counts[2]===4,'the three counts add up to the whole log',{counts,total:4});
+  ok(counts[0]===2,'both: the joint show and the untagged one',counts[0]);
+  ok(counts[1]===1&&counts[2]===1,'and one apiece for the nights they went alone',counts);
 
   const count = ()=>p.evaluate(()=>[...document.querySelectorAll('.stub,[data-act^="open:"]')].length
     || (document.body.innerText.match(/Show [a-d]/g)||[]).length);
@@ -128,18 +135,27 @@ watchers.push(emit); setTimeout(emit,5); return()=>{const i=watchers.indexOf(emi
 
   ok(await titles()==="Show a,Show b,Show c,Show d",'Everyone shows all four',await titles());
 
+  await p.click('[data-act="seenby:both"]'); await p.waitForTimeout(400);
+  ok(await titles()==="Show c,Show d",'"Both" is the nights they went together',await titles());
+  ok(/Show d/.test(await titles()),'including one filed before attendance was recorded');
+
   await p.click('[data-act="seenby:john"]'); await p.waitForTimeout(400);
-  ok(await titles()==="Show a,Show c,Show d","John sees his own, the joint one, and the untagged one",await titles());
+  ok(await titles()==="Show a","John is the night he went WITHOUT her, not every night he went",await titles());
 
   await p.click('[data-act="seenby:kath"]'); await p.waitForTimeout(400);
-  ok(await titles()==="Show b,Show c,Show d","Kathleen sees hers, the joint one, and the untagged one",await titles());
+  ok(await titles()==="Show b",'and Kathleen likewise',await titles());
 
-  // the back catalogue must not vanish when a filter is on
-  ok(/Show d/.test(await titles()),'a show recorded before attendance existed belongs to both');
+  // tapping the chip that is on clears it -- no fourth chip needed
+  const onChip = await p.evaluate(()=>{const b=document.querySelector('[data-act^="seenby:"].on');
+    return b?b.getAttribute('data-act'):null;});
+  ok(onChip==='seenby:all','the active chip toggles back to everything',onChip);
+  await p.click('[data-act="seenby:all"]'); await p.waitForTimeout(400);
+  ok(await titles()==="Show a,Show b,Show c,Show d",'and that restores the whole log',await titles());
+  await p.click('[data-act="seenby:kath"]'); await p.waitForTimeout(300);
 
   // the two filters compose
-  await p.click('[data-act="kind:Opera"]'); await p.waitForTimeout(400);
-  ok(await titles()==="Show d",'who + kind compose: Kathleen\'s operas',await titles());
+  await p.click('[data-act="kind:Theatre"]'); await p.waitForTimeout(400);
+  ok(await titles()==="Show b",'seen-by composes with kind',await titles());
 
   await p.click('[data-act="seenby:all"]'); await p.click('[data-act="kind:All"]'); await p.waitForTimeout(400);
   ok(await titles()==="Show a,Show b,Show c,Show d",'clearing brings everything back',await titles());

@@ -134,7 +134,7 @@ watchers.push(emit); setTimeout(emit,5); return()=>{const i=watchers.indexOf(emi
   const sv = await p.evaluate(()=>[...document.querySelectorAll('[data-act]')].map(x=>x.getAttribute('data-act')).find(a=>/^save/.test(a)));
   await p.click('[data-act="'+sv+'"]'); await p.waitForTimeout(700);
   const chips = await p.evaluate(()=>document.body.innerText);
-  ok(/Seen by anyone/.test(chips),'and the seen-by filter appears in the log',chips.slice(0,400));
+  ok(/Both\s*\d/.test(chips),'and the seen-by filter appears in the log',chips.slice(0,400));
 
   // and the code cannot be redeemed twice
   await p.evaluate(()=>{ globalThis.__who={uid:"stranger",email:"nope@example.com",displayName:"Nope"};
