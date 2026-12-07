@@ -1,4 +1,4 @@
-// Removing the programme images frees the space the partial copy spent. It
+// Removing the program images frees the space the partial copy spent. It
 // deletes page documents in THIS log only; the original log is a different
 // collection and must never be touched.
 const fs = require('fs'), vm = require('vm');

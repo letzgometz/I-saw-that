@@ -62,7 +62,7 @@
     text-transform:uppercase;text-indent:.035em}
   @media (max-width:380px){ .marquee span{font-size:38px;letter-spacing:.025em} }
 
-  /* --- masthead: a title page, centred --- */
+  /* --- masthead: a title page, centered --- */
   h1{font-family:var(--display);font-weight:600;font-size:36px;line-height:1;margin:0;
     text-align:center;letter-spacing:.005em;font-variant-numeric:lining-nums;
     font-variation-settings:"opsz" 96}
@@ -174,7 +174,7 @@
   /* the name is never abbreviated: it keeps its width and wraps if it must */
   .kv > span:first-child{flex:0 1 auto;min-width:9ch;white-space:normal;overflow-wrap:break-word}
   /* the role keeps a readable column; when that will not fit beside a long name it
-     drops to its own line, right-aligned, the way a programme sets a long credit */
+     drops to its own line, right-aligned, the way a program sets a long credit */
   .kv > span:last-child{flex:0 1 auto;min-width:13ch;margin-left:auto;text-align:right;
     color:var(--muted);font-size:14px;font-stretch:88%;white-space:normal;overflow-wrap:break-word}
   .kv > span:last-child:only-child{margin-left:0}
@@ -575,7 +575,7 @@ function reportCopy(r){
       + "and it will pick up where it stopped.");
   }
   if(r.moved) bits.push(r.moved + (r.moved === 1 ? " show" : " shows"));
-  if(r.pages) bits.push(r.pages + (r.pages === 1 ? " programme page" : " programme pages"));
+  if(r.pages) bits.push(r.pages + (r.pages === 1 ? " program page" : " program pages"));
   if(r.skipped) bits.push(r.skipped + " already here");
   if((r.failed || []).length){
     S.copyFailed = r.failed;
@@ -588,12 +588,12 @@ function reportCopy(r){
 
 // Copying 618 shows must not be all-or-nothing. It used to write each show and
 // every one of its pages as a single batch inside a single try/catch, so one
-// show a batch could not carry -- a batch is capped at 10 MiB and the programme
+// show a batch could not carry -- a batch is capped at 10 MiB and the program
 // photographs live base64 inside the documents -- threw and stopped the run
 // where it stood. Now each write stands alone, a failure is recorded rather
 // than fatal, and anything already copied is skipped so this can be run again
 // to fetch only the gap.
-// 57 shows arrived with their programme pages before the copy began leaving
+// 57 shows arrived with their program pages before the copy began leaving
 // them out. This gives that space back. It deletes pages in THIS log only --
 // the original log is a different collection and is never touched.
 async function dropPagesHere(){
@@ -601,7 +601,7 @@ async function dropPagesHere(){
   const shows = (await getDocs(showsCol())).docs;
   for(let i = 0; i < shows.length; i++){
     if(i % 5 === 0){
-      S.busyNote = "Clearing programme images \u2014 " + (i + 1) + " of " + shows.length;
+      S.busyNote = "Clearing program images \u2014 " + (i + 1) + " of " + shows.length;
       render(); await new Promise(r => setTimeout(r, 0));
     }
     const d = shows[i];
@@ -636,7 +636,7 @@ async function migrateLegacy(withPages){
   try { return await copyEverything(withPages); } finally { holdTheWindow(false); }
 }
 
-// withPages is off unless asked for. The programme photographs are ~296 MB of
+// withPages is off unless asked for. The program photographs are ~296 MB of
 // base64 across the archive; a second copy of them would eat most of the 1 GiB
 // free tier to no purpose. The originals are never touched either way.
 async function copyEverything(withPages){
@@ -699,7 +699,7 @@ function inferFromPrinted(text){
   return i > -1 ? years[0] + "-" + String(i + 1).padStart(2, "0") : years[0];
 }
 
-// A date is only worth keeping if it parses. The programme reader can hand back
+// A date is only worth keeping if it parses. The program reader can hand back
 // "2015-00" for "the year is known, the month is not", and an unchecked month
 // becomes an Invalid Date that renders as "undefined 2015" and compares as NaN.
 // Anything that does not describe a real day is cut back to the part that does.
@@ -761,7 +761,7 @@ async function preparePage(file, i){
 }
 
 /* ============ reading a program ============ */
-const BUILD = "v61";
+const BUILD = "v62";
 const KINDS = ["Theatre", "Musical", "Opera", "Classical", "Jazz", "Cabaret", "Dance", "Other"];
 function kindOf(e){ return (e && KINDS.includes(e.kind)) ? e.kind : "Unsorted"; }
 
@@ -791,7 +791,7 @@ function repairJson(text){
 
 let lastReadTruncated = false;
 
-// A tester should be able to photograph a programme on the first evening, without
+// A tester should be able to photograph a program on the first evening, without
 // an Anthropic account of their own. With no key of their own the request goes to
 // a small proxy that holds one and rations it; with a key, straight to Anthropic
 // and no rationing. See tools/scan-proxy-setup.md.
@@ -825,7 +825,7 @@ async function readProgram(images){
     // page that is not theirs.
     if(res.status === 402 || /credit balance is too low/i.test(said))
       throw new Error(key
-        ? "Your Claude account has run out of credits, so programmes cannot be read until it is "
+        ? "Your Claude account has run out of credits, so programs cannot be read until it is "
           + "topped up — console.anthropic.com, under Settings → Billing. You can still type this one in."
         : "The shared reading account has run out of credit. Let Eric know, and in the meantime "
           + "type this one in, or add your own Claude API key under Stats.");
@@ -1119,9 +1119,9 @@ function howItWorks(){
       + '<li><b>Sharing &amp; backup</b> \u2014 inviting someone, backups, and everything else.</li>'
     + '</ul>'
     + '<p class="small" style="margin:10px 0 0"><b>To add a show:</b> tap '
-      + '<b>Add a show</b>, then photograph the cover and cast pages of the programme. '
+      + '<b>Add a show</b>, then photograph the cover and cast pages of the program. '
       + 'It reads the title, date, venue and cast, and you can fix anything it got wrong '
-      + 'before filing. No programme? Type the title and file it \u2014 everything else '
+      + 'before filing. No program? Type the title and file it \u2014 everything else '
       + 'can wait.</p>'
     + (shared
        ? '<p class="small" style="margin:10px 0 0"><b>You are sharing this log.</b> Each show '
@@ -1162,7 +1162,7 @@ function viewLog(){
       + (n ? '<button class="btn sm" style="margin-right:6px" data-act="removepicked">Remove ' + n + '</button>' : '')
       + '<button class="btn sm ghost" data-act="selectoff">Done</button></span></div>'
       + (n === 2 ? '<p class="tiny muted" style="margin:8px 0 0">Merging keeps the fuller record and folds the other into it.</p>'
-          : n ? '<p class="tiny muted" style="margin:8px 0 0">Removing also deletes any programme pages on those entries.</p>' : '')
+          : n ? '<p class="tiny muted" style="margin:8px 0 0">Removing also deletes any program pages on those entries.</p>' : '')
       + '</div>';
   } else {
     h += '<div style="text-align:right;margin-bottom:10px"><button class="btn sm ghost" data-act="selecton">Select several</button></div>';
@@ -1312,7 +1312,7 @@ function viewMerge(){
   return '<div class="eyebrow">Already on the list</div>'
     + '<div class="card">'
     + '<p class="small" style="margin-top:0">This looks like a show already in the log'
-    + (m.fromCalendar ? ', added from your calendar and waiting for its programme' : '') + '.</p>'
+    + (m.fromCalendar ? ', added from your calendar and waiting for its program' : '') + '.</p>'
     + '<div class="hr"></div>'
     + '<div class="kv"><span>On the list</span><i class="lead"></i><span>' + esc(m.title) + ' &middot; ' + esc(fmtDate(m.dateSeen)) + '</span></div>'
     + '<div class="kv"><span>Just scanned</span><i class="lead"></i><span>' + esc(d.title) + ' &middot; ' + esc(fmtDate(d.dateSeen)) + '</span></div>'
@@ -1398,7 +1398,7 @@ function normVenue(v){
     .replace(/[^a-z0-9]+/g," ").trim();
 }
 // The one case with nothing to decide: identical titles, dates that agree, and
-// one side is an empty calendar stub while the other carries the programme. Two
+// one side is an empty calendar stub while the other carries the program. Two
 // stubs are left alone -- those are the weekly cabaret and broadcast nights,
 // different performances under one title -- and so are two filled-in records,
 // where there is a real choice about which survives.
@@ -1434,10 +1434,10 @@ function findDuplicatePairs(loose){
 
       let why = null, strong = true, rank = 9;
       if((alike || sameStart) && gap <= 7){ why = "same show, dates within a week"; rank = 0; }
-      // the programme month against the ticket night, or a stub carrying only a year
+      // the program month against the ticket night, or a stub carrying only a year
       else if(same && coarse && datesCompatible(a.dateSeen, b.dateSeen)){
         why = "same title, one date is approximate"; rank = 1; }
-      // two exact dates inside one run: a stub and the programme that fills it
+      // two exact dates inside one run: a stub and the program that fills it
       else if(same && datesCompatible(a.dateSeen, b.dateSeen)){
         why = "same title, " + Math.round(gap) + " days apart"; rank = 2; }
       // same title, far apart. Still worth showing — but say plainly what it
@@ -1470,7 +1470,7 @@ async function mergePair(keepId, dropId){
   const merged = Object.assign({}, keep);
   // take anything the kept record is missing
   ["venue","city","company","director","kind"].forEach(f => { if(!merged[f] && drop[f]) merged[f] = drop[f]; });
-  // The kept record is the fuller one, but a programme often gives only a month
+  // The kept record is the fuller one, but a program often gives only a month
   // while the calendar had the night itself. Keep the sharper of the two.
   const sharp = x => { const d = (x.dateSeen || "").length; return d >= 10 ? 3 : d === 7 ? 2 : d === 4 ? 1 : 0; };
   if(sharp(drop) > sharp(keep)){
@@ -1599,7 +1599,7 @@ function viewSeason(section){
     if(obvious.length){
       h += '<div style="border:1px solid var(--brassDim);padding:12px;margin-bottom:12px">'
         + '<div class="small">' + obvious.length + ' of these need no thought: same title, dates that agree, '
-        + 'and one side is an empty calendar entry while the other has the cast and the programme.</div>'
+        + 'and one side is an empty calendar entry while the other has the cast and the program.</div>'
         + '<button class="btn" style="margin:10px 0 0" data-act="dupmergeobvious">Merge those '
         + obvious.length + '</button></div>';
     }
@@ -1697,7 +1697,7 @@ function viewSeason(section){
       + (S.busyNote ? ' disabled' : '') + '>Invite someone to share this log</button>';
   }
 
-  // Nobody needs a key to use this: programme reading runs on the shared
+  // Nobody needs a key to use this: program reading runs on the shared
   // allowance. The field stays reachable, because the message shown when the
   // allowance runs out sends people here \u2014 but folded, not in the way.
   // An invitation is useless if there is nowhere to type it. The Welcome screen
@@ -1743,14 +1743,14 @@ function viewSeason(section){
       + 'here and never changes the original.</p>'
       + '<button class="btn ghost" data-act="copyrest"' + (S.busyNote ? ' disabled' : '')
       + '>Copy anything still missing</button>'
-      + '<p class="small muted" style="margin:10px 0 0">Programme images are left behind: they '
+      + '<p class="small muted" style="margin:10px 0 0">Program images are left behind: they '
       + 'are most of the size of the archive and nothing here needs them. The originals keep '
       + 'theirs.</p>'
       + '<details class="adv"><summary>More</summary>'
       + '<button class="btn ghost" data-act="copyrest:images"' + (S.busyNote ? ' disabled' : '')
-      + '>Copy with programme images too</button>'
+      + '>Copy with program images too</button>'
       + '<button class="btn ghost" style="margin-top:8px" data-act="droppages"'
-      + (S.busyNote ? ' disabled' : '') + '>Remove programme images from this log</button>'
+      + (S.busyNote ? ' disabled' : '') + '>Remove program images from this log</button>'
       + '<p class="small muted">Removing them frees the space again. It only touches this log.</p>'
       + '</details>';
     if((S.copyFailed || []).length){
@@ -1771,7 +1771,7 @@ function viewSeason(section){
   h += '<div class="hr"></div><div class="eyebrow">Your account</div>'
     + '<p class="small muted" style="margin-top:0">Signed in as ' + esc(S.user && S.user.email) + '.</p>'
     + '<button class="btn ghost" data-act="signout">Sign out</button>'
-    + '<details class="adv"><summary>Read programmes without a daily limit</summary>'
+    + '<details class="adv"><summary>Read programs without a daily limit</summary>'
     + '<p class="small muted">During this testing phase, if you scan your programs with your phone, '
     + 'we are limiting those to ten scans per day. There are no limits to the number of shows you '
     + 'enter by hand. If you run out and would rather not wait, you can put in your own Claude API '
@@ -1958,7 +1958,7 @@ async function scanPending(){
 }
 
 // A scan often belongs to a show already in the log — a calendar import waiting
-// for its programme. Match on title, then require the dates to be close.
+// for its program. Match on title, then require the dates to be close.
 function normTitle(t){
   return (t||"").toLowerCase()
     .replace(/[\u2018\u2019\u201c\u201d'"`]/g,"")
@@ -2000,7 +2000,7 @@ function titleSame(x, y){
   return l.includes(s) && (words >= 2 || s.length >= 10);
 }
 
-// How far apart two dates may sit and still be one production. A programme
+// How far apart two dates may sit and still be one production. A program
 // often prints the month it went to press, or nothing but the year, while the
 // ticket was for a night weeks later -- so the tolerance follows the precision
 // of whichever date is vaguer, rather than being one flat number.
@@ -2020,10 +2020,10 @@ function findExisting(draft){
     const ev = normVenue(e.venue);
     const sameVenue = dv && ev && (dv === ev || dv.includes(ev) || ev.includes(dv));
     const alike = titleAlike(e.title, draft.title);
-    // A concert billed by conductor on the calendar and by programme on the night
+    // A concert billed by conductor on the calendar and by program on the night
     // shares almost no words — the date and the hall are what identify it.
     // 21 days used to be the whole rule, which filed a second Rhinoceros when the
-    // programme said May and the ticket said June. Same tolerance as the duplicate
+    // program said May and the ticket said June. Same tolerance as the duplicate
     // finder now, so a scan offers the merge instead of quietly making a twin.
     if(alike && gap <= 7) cands.push({ e, gap, by: "title" });
     else if(titleSame(e.title, draft.title) && datesCompatible(e.dateSeen, draft.dateSeen))
@@ -2048,7 +2048,7 @@ const SF = /^\s*(san francisco|sf|s\.\s*f\.?)\s*/i;
 const HOUSES = [
   { who: /^\s*(san francisco|sf|s\.\s*f\.?)\s*opera\s*$/i,
     name: "San Francisco Opera", venue: "War Memorial Opera House", city: "San Francisco",
-    // the same room as it turns up spelled across ten years of programmes
+    // the same room as it turns up spelled across ten years of programs
     room: /^\s*(the\s+)?(war memorial(\s+opera house)?|(sf|san francisco)\s+opera house|opera house)\s*(,.*)?$/i },
 
   // the ballet shares the opera's room
@@ -2226,7 +2226,7 @@ async function buildBackup(withPages){
     const BATCH = 8;
     for(let i = 0; i < todo.length; i += BATCH){
       const slice = todo.slice(i, i + BATCH);
-      S.busyNote = "Gathering programme pages \u2014 " + Math.min(i + BATCH, todo.length) + " of " + todo.length;
+      S.busyNote = "Gathering program pages \u2014 " + Math.min(i + BATCH, todo.length) + " of " + todo.length;
       render();
       await new Promise(r => setTimeout(r, 0));
       const got = await Promise.all(slice.map(async e => {
@@ -2247,7 +2247,7 @@ async function restoreFromText(text){
   S.moving = true; S.error = ""; render();
   try {
     // A calendar import can name shows already scanned. The scanned copy has the cast
-    // and the programme pages, so it wins — skip the stub rather than double the entry.
+    // and the program pages, so it wins — skip the stub rather than double the entry.
     const have = S.entries.slice();
     const incoming = [], skipped = [];
     for(const e of data.entries){
@@ -2502,17 +2502,17 @@ async function handleClick(ev){
   }
   if(act==="droppages"){
     if(S.busyNote) return;
-    if(!await askYesNo("Remove the programme images from this log?",
+    if(!await askYesNo("Remove the program images from this log?",
           "The original log keeps its own. Only this log is touched.",
           "Remove them")) return;
     S.copyFailed = null;
-    S.busyNote = "Clearing programme images\u2026"; render();
+    S.busyNote = "Clearing program images\u2026"; render();
     try {
       const r = await dropPagesHere();
       say(r.gone
-        ? "Removed " + r.gone + (r.gone === 1 ? " programme image" : " programme images")
+        ? "Removed " + r.gone + (r.gone === 1 ? " program image" : " program images")
           + " from this log." + (r.kept ? " " + r.kept + " would not go." : "")
-        : "There were no programme images in this log.");
+        : "There were no program images in this log.");
     } catch(err){ fail("Could not clear them: " + (err.message || err.code)); }
     S.busyNote = "";
     return render();
@@ -2581,7 +2581,7 @@ async function handleClick(ev){
   if(act==="manual"){ S.draft = newDraft(null); return render(); }
   if(act==="mergeyes"){
     const m = S.mergeWith, d = S.draft;
-    // the programme wins on detail; keep the date the calendar already knew if the scan has none
+    // the program wins on detail; keep the date the calendar already knew if the scan has none
     d.id = m.id;
     d.dateSeen = d.dateSeen || m.dateSeen;
     d.venue = d.venue || m.venue;
@@ -2625,7 +2625,7 @@ async function handleClick(ev){
     S.backupNote = (ok ? "Saved \u2014 " : "This browser would not download it \u2014 ")
       + mb.toFixed(1) + " MB, " + S.entries.length
       + (S.entries.length === 1 ? " show" : " shows")
-      + (arg === "full" ? ", programme pages included." : ", without programme pages.")
+      + (arg === "full" ? ", program pages included." : ", without program pages.")
       + (ok ? " Look in your downloads for i-saw-that-"
               + new Date().toISOString().slice(0,10) + ".json." : "")
       + (S.backupText.length > PASTE_LIMIT
@@ -2678,7 +2678,7 @@ async function handleClick(ev){
     const a = S.entries.find(e => e.id === keepId), b = S.entries.find(e => e.id === dropId);
     if(!a || !b) return render();
     return ask("Remove both of these for good?",
-      a.title + "\n" + b.title + "\n\nAny programme pages on them go too.", "Remove both", async () => {
+      a.title + "\n" + b.title + "\n\nAny program pages on them go too.", "Remove both", async () => {
         S.busyNote = "Removing both\u2026"; render();
         try { await removeShow(dropId); await removeShow(keepId); }
         catch(err){ S.busyNote = ""; return fail("Could not remove: " + (err.message || err.code)); }
