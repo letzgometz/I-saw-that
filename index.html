@@ -301,7 +301,7 @@ const S = {
   openId: null, openPages: null, query: "", lightbox: null, backupText: "", pasteText: "",
   busy: false, adding: false, moving: false, error: "", toast: "", syncing: false,
   cfg: { key:"", model:"claude-sonnet-5" }, keyDraft: null, modelDraft: null, pageTarget: "tray",
-  dead: false, ask: null, fieldError: null, copyFailed: null,
+  dead: false, ask: null, askCancel: null, fieldError: null, copyFailed: null,
   // the two addresses with an original log behind them
   
   seenBy: null,
@@ -448,6 +448,41 @@ async function loadMyLogs(){
     } catch {}      // no longer a member: quietly drop it
   }
   S.myLogs = out;
+}
+
+// Bring your own history into a shared log. The source log is read, never
+// written -- if this turns out to be the wrong idea, the originals are
+// untouched and you can switch back to them.
+async function bringShowsFrom(srcId){
+  let src = [];
+  try { src = (await getDocs(collection(db, "logs", srcId, "shows"))).docs; }
+  catch(err){ return { moved:0, skipped:0, failed:["Could not read that log \u2014 " + (err.message || err.code)], total:0 }; }
+
+  const have = new Set();
+  try { (await getDocs(showsCol())).forEach(d => have.add(d.id)); } catch {}
+
+  let moved = 0, skipped = 0;
+  const failed = [];
+  for(let i = 0; i < src.length; i++){
+    if(i % 5 === 0){
+      S.busyNote = "Bringing your shows across \u2014 " + (i + 1) + " of " + src.length;
+      render(); await new Promise(r => setTimeout(r, 0));
+    }
+    const d = src[i], data = d.data() || {};
+    if(have.has(d.id)){ skipped++; continue; }
+    try {
+      // claim it for whoever is doing this, unless it already says who went
+      const who = (data.attendedBy && data.attendedBy.length) ? data.attendedBy : [S.user.uid];
+      await setDoc(showDoc(d.id), Object.assign({}, data, { attendedBy: who, pageCount: 0 }));
+      moved++;
+    } catch(err){ failed.push((data.title || d.id) + " \u2014 " + (err.message || err.code)); }
+  }
+
+  S.busyNote = "Finishing \u2014 leave this open."; render();
+  await new Promise(r => setTimeout(r, 0));
+  try { await waitForPendingWrites(db); } catch(err){ failed.push("Upload did not finish \u2014 " + (err.message || err.code)); }
+  S.busyNote = "";
+  return { moved, skipped, failed, total: src.length };
 }
 
 async function switchLog(id){
@@ -700,7 +735,7 @@ async function preparePage(file, i){
 }
 
 /* ============ reading a program ============ */
-const BUILD = "v54";
+const BUILD = "v55";
 const KINDS = ["Theatre", "Musical", "Opera", "Classical", "Jazz", "Cabaret", "Dance", "Other"];
 function kindOf(e){ return (e && KINDS.includes(e.kind)) ? e.kind : "Unsorted"; }
 
@@ -982,14 +1017,32 @@ function viewSetup(){
   return h;
 }
 
+// Who went, as a partition rather than overlapping sets. 'Both' is everyone in
+// the log; a name is that person and nobody else. An entry with no attendedBy
+// predates the question, so it belongs to everyone -- it is 'both', and it
+// must never vanish just because a filter is on.
+function wentTogether(e, mem){
+  if(!e.attendedBy || !e.attendedBy.length) return true;
+  return mem.every(m => e.attendedBy.indexOf(m.uid) >= 0);
+}
+function wentAlone(e, uid, mem){
+  if(!e.attendedBy || !e.attendedBy.length) return false;   // untagged is everyone's
+  if(e.attendedBy.indexOf(uid) < 0) return false;
+  return mem.every(m => m.uid === uid || e.attendedBy.indexOf(m.uid) < 0);
+}
+function matchesSeenBy(e, sel, mem){
+  if(!sel) return true;
+  if(sel === "both") return wentTogether(e, mem);
+  return wentAlone(e, sel, mem);
+}
+
 // the rows the current search and filters are showing, in the chosen order
 function visibleLog(){
   const q = S.query.trim().toLowerCase();
   let list = S.entries.slice();
   if (S.kindFilter !== "All") list = list.filter(e => kindOf(e) === S.kindFilter);
   // an entry filed before the question existed makes no claim, so it matches anyone
-  if (S.seenBy) list = list.filter(e => !e.attendedBy || !e.attendedBy.length
-    || e.attendedBy.indexOf(S.seenBy) >= 0);
+  if (S.seenBy) list = list.filter(e => matchesSeenBy(e, S.seenBy, S.members || []));
   if (q) list = list.filter(e => {
     if([e.title,e.venue,e.city,e.company,e.notes,e.impressions,e.addedByName,e.kind,e.director].join(" ").toLowerCase().includes(q)) return true;
     if((e.creatives||[]).some(c => (c.name+" "+c.role).toLowerCase().includes(q))) return true;
@@ -1055,14 +1108,27 @@ function viewLog(){
     }
     if((S.members||[]).length > 1){
       h += '<div style="margin-bottom:10px">'
-        + '<button class="seg'+(S.seenBy?"":" on")+'" data-act="seenby:all">Seen by anyone</button>'
-        + (S.members||[]).map(function(m){ return '<button class="seg'+(S.seenBy===m.uid?" on":"")
-            + '" data-act="seenby:'+m.uid+'">'+esc(m.name||m.email)+'</button>'; }).join("")
+        + (function(){
+            var mem = S.members || [];
+            var n = function(e, sel){ return S.entries.filter(function(x){
+              return matchesSeenBy(x, sel, mem); }).length; };
+            // tapping the chip that is already on clears it, so three chips
+            // need no fourth to get back to the whole log
+            var chip = function(sel, label){
+              var on = S.seenBy === sel;
+              return '<button class="seg' + (on ? " on" : "") + '" data-act="seenby:'
+                + (on ? "all" : sel) + '">' + esc(label) + ' ' + n(null, sel) + '</button>';
+            };
+            return chip("both", mem.length > 2 ? "All of you" : "Both")
+              + mem.map(function(m){
+                  return chip(m.uid, (m.name || m.email || "").split(/[ @]/)[0]); }).join("");
+          })()
         + '</div>';
     }
     h += '<div class="row" style="margin-bottom:14px"><span class="tiny muted">'
-      + (q || S.kindFilter!=="All" ? list.length + " of " + S.entries.length + " shows" : list.length + (list.length===1?" show":" shows"))
+      + (q || S.kindFilter!=="All" || S.seenBy ? list.length + " of " + S.entries.length + " shows" : list.length + (list.length===1?" show":" shows"))
       + (q ? ' · <button class="tab" style="border:0;padding:0;font-size:11px" data-act="clearq">clear</button>' : '')
+      + (S.seenBy ? ' · <button class="tab" style="border:0;padding:0;font-size:11px" data-act="seenby:all">show everyone’s</button>' : '')
       + '</span><span>'
       + [["new","Newest"],["old","Oldest"],["title","A–Z"],["kind","Kind"]].map(o =>
           '<button class="seg'+(S.sort===o[0]?" on":"")+'" style="margin-right:4px" data-act="sort:'+o[0]+'">'+o[1]+'</button>').join("")
@@ -1521,13 +1587,18 @@ function viewSeason(){
        ? '<p class="small" style="margin:6px 0 0;color:var(--brass)">' + esc(S.fieldError.msg) + '</p>' : '');
 
   if((S.myLogs || []).length > 1){
-    h += '<p class="small muted" style="margin:14px 0 6px">Logs you are in:</p>';
+    h += '<p class="small muted" style="margin:14px 0 6px">Logs you are in. '
+      + '<b>Open</b> switches to one. <b>Bring its shows here</b> copies them into the log you '
+      + 'are in now, marked as seen by you \u2014 that is how two separate histories become one '
+      + 'shared log with a seen-by filter. The other log is never changed.</p>';
     S.myLogs.forEach(function(l){
       h += '<div class="row" style="border-bottom:1px dotted var(--line);padding:6px 0">'
         + '<span>' + esc(l.name) + (l.id === S.logId ? ' <span class="tiny muted">(open now)</span>' : '') + '</span>'
         + (l.id === S.logId ? ''
-           : '<button class="btn sm ghost" data-act="switchlog:' + esc(l.id) + '"'
-             + (S.busyNote ? ' disabled' : '') + '>Open</button>')
+           : '<span><button class="btn sm ghost" data-act="bringshows:' + esc(l.id) + '"'
+             + (S.busyNote ? ' disabled' : '') + '>Bring its shows here</button> '
+             + '<button class="btn sm ghost" data-act="switchlog:' + esc(l.id) + '"'
+             + (S.busyNote ? ' disabled' : '') + '>Open</button></span>')
         + '</div>';
     });
   }
@@ -1583,6 +1654,16 @@ function viewSeason(){
 // offer "stop this page creating dialogs" after a few, and once that is ticked
 // confirm() returns false for ever, so a destructive button silently does
 // nothing. Asking inside the page cannot be suppressed, and can say more.
+// The promise form of ask(). ask() itself takes a callback and returns
+// undefined, so 'await ask(...)' is always falsy -- a mistake that silently
+// disabled two buttons. Cancel resolves false rather than hanging the caller.
+function askYesNo(question, detail, verb){
+  return new Promise(resolve => {
+    S.askCancel = () => resolve(false);
+    ask(question, detail, verb, async () => resolve(true));
+  });
+}
+
 function ask(question, detail, verb, go){
   S.ask = { question, detail, verb, go };
   render();
@@ -2191,6 +2272,32 @@ async function handleClick(ev){
     } catch(err){ S.busyNote = ""; fail(err.message || err.code); }
     return render();
   }
+  if(act==="bringshows"){
+    if(S.busyNote) return;
+    const from = (S.myLogs || []).find(l => l.id === arg);
+    const into = (S.log && S.log.name) || "this log";
+    if(!await askYesNo("Copy the shows from \u201c" + ((from && from.name) || "that log")
+          + "\u201d into \u201c" + into + "\u201d?",
+          "They will be marked as seen by you. Nothing is removed from the other log.",
+          "Bring them across")) return;
+    S.copyFailed = null;
+    S.busyNote = "Reading that log\u2026"; render();
+    try {
+      const r = await bringShowsFrom(arg);
+      const bits = [];
+      if(r.moved) bits.push(r.moved + (r.moved === 1 ? " show" : " shows"));
+      if(r.skipped) bits.push(r.skipped + " already here");
+      if((r.failed || []).length){
+        S.copyFailed = r.failed;
+        fail("Brought " + (bits.join(", ") || "nothing") + ". "
+          + r.failed.length + " would not copy \u2014 listed below. The other log is untouched.");
+      } else {
+        say(bits.length ? "Brought " + bits.join(", ") + "." : "Nothing left to bring across.");
+      }
+    } catch(err){ fail("Could not bring them across: " + (err.message || err.code)); }
+    S.busyNote = "";
+    return render();
+  }
   if(act==="switchlog"){
     if(S.busyNote) return;
     S.busyNote = "Opening\u2026"; render();
@@ -2231,8 +2338,9 @@ async function handleClick(ev){
   }
   if(act==="droppages"){
     if(S.busyNote) return;
-    if(!await ask("Remove the programme images from this log? The original log keeps its own.",
-                  "Remove them")) return;
+    if(!await askYesNo("Remove the programme images from this log?",
+          "The original log keeps its own. Only this log is touched.",
+          "Remove them")) return;
     S.copyFailed = null;
     S.busyNote = "Clearing programme images\u2026"; render();
     try {
@@ -2433,9 +2541,13 @@ async function handleClick(ev){
         say("Merged");
       });
   }
-  if(act==="askno"){ S.ask = null; return render(); }
+  if(act==="askno"){
+    const cancel = S.askCancel; S.ask = null; S.askCancel = null; render();
+    if(cancel) cancel();
+    return;
+  }
   if(act==="askyes"){
-    const go = S.ask && S.ask.go; S.ask = null; render();
+    const go = S.ask && S.ask.go; S.ask = null; S.askCancel = null; render();
     if(go) await go();
     return;
   }
