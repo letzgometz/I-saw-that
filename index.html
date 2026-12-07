@@ -184,6 +184,19 @@
   .impressions p:last-child{margin-bottom:0}
   .wrote{position:absolute;right:2px;top:12px;font-family:var(--display);font-size:30px;
     line-height:1;color:var(--brassDim);opacity:.55}
+  .stars{display:flex;align-items:center;gap:2px}
+  .star{background:none;border:0;padding:3px 3px;font-size:30px;line-height:1;cursor:pointer;
+    color:var(--line);transition:color .12s}
+  .star.on{color:var(--brass)}
+  .star:focus-visible{outline:2px solid var(--brass);outline-offset:2px;border-radius:3px}
+  .starclear{background:none;border:0;color:var(--muted);font-family:var(--text);font-size:13px;
+    margin-left:12px;cursor:pointer;text-decoration:underline;padding:4px}
+  .ratedot{color:var(--brass);letter-spacing:1px;font-size:13px}
+  .stubrate{display:block;margin-top:3px}
+  .whosaw{display:flex;flex-wrap:wrap;gap:8px}
+  .who{background:none;border:1px solid var(--line);color:var(--muted);font-family:var(--text);
+    font-size:15px;padding:9px 14px;cursor:pointer}
+  .who.on{border-color:var(--brass);color:var(--brass);background:var(--stock)}
   .hr{height:0;border-top:1px solid var(--line);margin:18px 0}
   .orn{text-align:center;color:var(--muted);font-size:18px;line-height:1;margin:20px 0 16px;
     font-family:var(--display)}
@@ -384,7 +397,7 @@ async function preparePage(file, i){
 }
 
 /* ============ reading a program ============ */
-const BUILD = "v46";
+const BUILD = "v47";
 const KINDS = ["Theatre", "Musical", "Opera", "Classical", "Jazz", "Cabaret", "Dance", "Other"];
 function kindOf(e){ return (e && KINDS.includes(e.kind)) ? e.kind : "Unsorted"; }
 
@@ -674,6 +687,7 @@ function viewLog(){
       + '<span class="title truncate">'+esc(e.title)+'</span>'
       + '<span class="credit truncate"><span class="k">'+esc(kindOf(e))+'</span> at '+esc(where)+'</span>'
       + (names ? '<span class="players truncate">'+esc(names)+'</span>' : '')
+      + (e.rating ? '<span class="stubrate">' + ratingDots(e.rating) + '</span>' : '')
       + (e.impressions ? '<span class="wrote">\u201c</span>' : '')
       + '</span></button>';
   }).join("");
@@ -695,6 +709,7 @@ function viewDetail(){
   if(e.director) h += '<div class="small dim" style="text-align:center;margin-top:12px">Directed by '+esc(e.director)+'</div>';
   if(e.company) h += '<div class="tiny muted" style="text-align:center;margin-top:3px">'+esc(e.company)+'</div>';
   if(e.notes) h += '<div class="small dim" style="margin-top:8px">'+esc(e.notes)+'</div>';
+  if(e.rating) h += '<div style="margin-top:14px">' + ratingDots(e.rating) + '</div>';
   if(e.impressions) h += '<div class="impressions">' + esc(e.impressions).replace(/\n+/g, '</p><p>').replace(/^/, '<p>') + '</p></div>';
   if((e.creatives||[]).length) h += '<div class="hr"></div>' + e.creatives.map(c =>
       '<div class="kv"><span class="muted">'+esc(c.role)+'</span><i class="lead"></i><span>'+esc(c.name)+'</span></div>').join("");
@@ -785,6 +800,11 @@ function viewReview(){
     + '<label><span>Cast — one per line, “Actor as Role”</span><textarea rows="8" data-field="castText">'+esc(d.castText)+'</textarea></label>'
     + '<label><span>Understudies and standbys — “Actor as Role”</span><textarea rows="5" data-field="understudyText">'+esc(d.understudyText)+'</textarea></label>'
     + '<label><span>Notes</span><input type="text" data-field="notes" value="'+esc(d.notes)+'" placeholder="Understudy on, seats, who came along"></label>'
+    + '<label><span>Your rating</span><div class="stars">'
+    + [1,2,3,4,5].map(function(i){ return '<button type="button" class="star' + (i <= (d.rating||0) ? ' on' : '')
+        + '" data-act="rate:' + i + '" aria-label="' + i + (i===1?' star':' stars') + '">\u2605</button>'; }).join('')
+    + ((d.rating||0) ? '<button type="button" class="starclear" data-act="rate:0">Clear</button>' : '')
+    + '</div></label>'
     + '<label><span>What did you think?</span><textarea rows="6" data-field="impressions" placeholder="Worth writing down now \u2014 it is the part you will not remember in ten years.">'+esc(d.impressions)+'</textarea></label>'
     + '<div style="display:flex;gap:10px"><button class="btn" style="margin:0" data-act="save">File this show</button>'
     + '<button class="btn ghost" style="margin:0;width:auto;padding:14px 18px" data-act="discard">Discard</button></div></div>';
@@ -1124,6 +1144,7 @@ function newDraft(base){
     creativesText: (base.creatives||[]).map(c => (c.role ? c.role + ": " : "") + c.name).join("\n"),
     castText: castToText(base.cast), understudyText: castToText(base.understudies), notes: base.notes||"",
     impressions: base.impressions||"",
+    rating: +base.rating || 0,
     pageViews: base.pageViews||[], pagesNew: !!base.pagesNew,
     dateAuto: auto,
     addedBy: base.addedBy, addedByName: base.addedByName, savedAt: base.savedAt
@@ -1335,6 +1356,35 @@ async function tidyHouses(){
   } catch(err){ if(deadClient(err)) { S.dead = true; render(); } }
 }
 
+/* ============ rating, and who was there ============ */
+// Stars as text: five characters, the first n filled. Used in the log, where a
+// row of buttons would be noise.
+function ratingDots(n){
+  n = Math.max(0, Math.min(5, +n || 0));
+  return n ? '<span class="ratedot" title="' + n + ' of 5">' + "\u2605".repeat(n) + "\u2606".repeat(5-n) + '</span>' : "";
+}
+
+// Who attended, in words. An entry with no attendedBy predates the question, so
+// it makes no claim and we say nothing rather than guessing.
+function seenByText(e){
+  const mem = S.members || [];
+  if(mem.length < 2 || !e.attendedBy || !e.attendedBy.length) return "";
+  const names = mem.filter(m => e.attendedBy.indexOf(m.uid) >= 0).map(m => m.name || m.email);
+  if(!names.length) return "";
+  return names.length >= mem.length ? "Both of you" : names.join(" and ");
+}
+
+// The two households have opposite habits -- always together, usually apart --
+// so the last choice on this device is a better default than either guess.
+function defaultAttended(){
+  const mem = (S.members || []).map(m => m.uid);
+  if(mem.length < 2) return mem;
+  let last = [];
+  try { last = JSON.parse(lsGet("cc:lastwho") || "[]"); } catch {}
+  const kept = last.filter(u => mem.indexOf(u) >= 0);
+  return kept.length ? kept : mem;
+}
+
 function saveDraft(){
   const d = S.draft;
   if(!d.title.trim()) return fail("A show needs a title before it goes in the log.");
@@ -1351,7 +1401,7 @@ function saveDraft(){
     company:d.company, venue:d.venue, city:d.city,
     dateSeen:cleanDate(d.dateSeen), datePrecision:precisionOf(cleanDate(d.dateSeen)) || d.datePrecision,
     dateInfo:d.dateInfo, creatives:textToCreatives(d.creativesText), cast:textToCast(d.castText),
-    understudies:textToCast(d.understudyText), notes:d.notes, impressions:(d.impressions||"").trim(),
+    understudies:textToCast(d.understudyText), notes:d.notes, impressions:(d.impressions||"").trim(), rating:+d.rating||0,
     pageCount:(d.pageViews||[]).length, savedAt:d.savedAt || Date.now(), updatedAt:Date.now(),
     addedBy:d.addedBy || S.user.email, addedByName:d.addedByName || firstName(S.user),
     fromCalendar: d.fromCalendar && !(d.cast||[]).length ? true : false
@@ -1545,6 +1595,7 @@ async function handleClick(ev){
     return render();
   }
   if(act==="clearerr"){ S.error = ""; return render(); }
+  if(act==="rate"){ if(S.draft){ S.draft.rating = +arg || 0; } return render(); }
   if(act==="reconnect"){ location.reload(); return; }
   if(act==="open"){
     pushView(); S.openId = arg; S.openPages = null; render();
