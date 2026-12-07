@@ -306,7 +306,7 @@ const S = {
   
   seenBy: null,
   kindFilter: "All", sort: "new", mergeWith: null, mergeChecked: false, busyNote: "", lastSkipped: null, dupDismissed: {}, selectMode: false, picked: {}, dupLoose: false,
-  logId: null, log: null, members: [], legacyCount: null, joinCode: "", inviteEmail: "", logNameDraft: "", inviteCode: ""
+  logId: null, log: null, members: [], myLogs: [], legacyCount: null, joinCode: "", inviteEmail: "", logNameDraft: "", inviteCode: ""
 };
 let db = null, auth = null, unsub = null, unsubCfg = null, unsubLog = null, unsubMembers = null, toastTimer = null, replayed = false;
 
@@ -410,8 +410,33 @@ async function createLog(name){
     uid: S.user.uid, name: firstName(S.user) || S.user.email,
     email: S.user.email, joinedAt: Date.now(), founder: true
   });
-  await setDoc(userDoc(S.user.uid), { uid:S.user.uid, email:S.user.email, logId:id, updatedAt:Date.now() });
+  await setDoc(userDoc(S.user.uid), { uid:S.user.uid, email:S.user.email, logId:id, logs: arrayUnion(id), updatedAt:Date.now() });
   return id;
+}
+
+// The logs you belong to, so none of them is a dead end. A log you are a
+// member of is readable by the rules, so this needs no extra permission.
+async function loadMyLogs(){
+  let ids = [];
+  try {
+    const u = await getDoc(userDoc(S.user.uid));
+    ids = (u.exists() && u.data().logs) || [];
+  } catch {}
+  if(S.logId && ids.indexOf(S.logId) < 0) ids = ids.concat([S.logId]);
+  const out = [];
+  for(const id of ids){
+    if(!id) continue;
+    try {
+      const d = await getDoc(doc(db, "logs", id));
+      if(d.exists()) out.push({ id, name: d.data().name || "a log" });
+    } catch {}      // no longer a member: quietly drop it
+  }
+  S.myLogs = out;
+}
+
+async function switchLog(id){
+  await setDoc(userDoc(S.user.uid), { logId:id, logs: arrayUnion(id), updatedAt:Date.now() }, { merge:true });
+  openLog(id);
 }
 
 async function joinByCode(code){
@@ -428,7 +453,10 @@ async function joinByCode(code){
     uid: S.user.uid, name: firstName(S.user) || S.user.email,
     email: S.user.email, joinedAt: Date.now(), viaCode: code
   });
-  await setDoc(userDoc(S.user.uid), { uid:S.user.uid, email:S.user.email, logId:inv.logId, updatedAt:Date.now() }, { merge:true });
+  // Record it alongside any log you are already in. The old membership is
+  // untouched by joining, so without this list those logs become unreachable.
+  await setDoc(userDoc(S.user.uid), { uid:S.user.uid, email:S.user.email, logId:inv.logId,
+    logs: arrayUnion(inv.logId), updatedAt:Date.now() }, { merge:true });
   return inv.logId;
 }
 
@@ -656,7 +684,7 @@ async function preparePage(file, i){
 }
 
 /* ============ reading a program ============ */
-const BUILD = "v52-test";
+const BUILD = "v53-test";
 const KINDS = ["Theatre", "Musical", "Opera", "Classical", "Jazz", "Cabaret", "Dance", "Other"];
 function kindOf(e){ return (e && KINDS.includes(e.kind)) ? e.kind : "Unsorted"; }
 
@@ -1463,6 +1491,29 @@ function viewSeason(){
   // Nobody needs a key to use this: programme reading runs on the shared
   // allowance. The field stays reachable, because the message shown when the
   // allowance runs out sends people here \u2014 but folded, not in the way.
+  // An invitation is useless if there is nowhere to type it. The Welcome screen
+  // is the only other place, and you never see it again once you have a log.
+  h += '<div class="hr"></div><div class="eyebrow">Join another log</div>'
+    + '<p class="small muted" style="margin-top:0">Someone sends you a code; this takes you '
+    + 'there. Nothing of yours is deleted \u2014 whatever log you are in now stays exactly as '
+    + 'it is, and you can come back to it below.</p>'
+    + '<div class="row"><input data-field="joincode" placeholder="Invitation code" '
+    + 'autocapitalize="characters" autocorrect="off" spellcheck="false" style="flex:1" value="'
+    + esc(S.joinCode || "") + '">'
+    + '<button class="btn" data-act="joinhere"' + (S.busyNote ? ' disabled' : '') + '>Join</button></div>';
+
+  if((S.myLogs || []).length > 1){
+    h += '<p class="small muted" style="margin:14px 0 6px">Logs you are in:</p>';
+    S.myLogs.forEach(function(l){
+      h += '<div class="row" style="border-bottom:1px dotted var(--line);padding:6px 0">'
+        + '<span>' + esc(l.name) + (l.id === S.logId ? ' <span class="tiny muted">(open now)</span>' : '') + '</span>'
+        + (l.id === S.logId ? ''
+           : '<button class="btn sm ghost" data-act="switchlog:' + esc(l.id) + '"'
+             + (S.busyNote ? ' disabled' : '') + '>Open</button>')
+        + '</div>';
+    });
+  }
+
   // Only the two people with an original log see this; for everybody else there
   // is nothing on the other side of it.
   if(ORIGINALS.indexOf((S.user && S.user.email) || "") >= 0){
@@ -2110,6 +2161,26 @@ async function handleClick(ev){
     return;
   }
   if(act==="copyinvite"){ return copyText(S.inviteCode); }
+  if(act==="joinhere"){
+    if(S.busyNote) return;
+    if(!(S.joinCode || "").trim()) return fail("Type the invitation code first.");
+    S.busyNote = "Looking up that code\u2026"; render();
+    try {
+      const id = await withTimeout(joinByCode(S.joinCode), 15000, "The invitation");
+      S.joinCode = ""; S.busyNote = "";
+      await loadMyLogs();
+      openLog(id);
+      say("You are in. Your previous log is still listed under Stats.");
+    } catch(err){ S.busyNote = ""; fail(err.message || err.code); }
+    return render();
+  }
+  if(act==="switchlog"){
+    if(S.busyNote) return;
+    S.busyNote = "Opening\u2026"; render();
+    try { await withTimeout(switchLog(arg), 15000, "Opening that log"); S.busyNote = ""; }
+    catch(err){ S.busyNote = ""; fail(err.message || err.code); }
+    return render();
+  }
   if(act==="leavelog"){
     return ask("Leave this log?",
       "The shows stay with whoever else is in it, and you will need a new invitation to come back.",
@@ -2475,6 +2546,9 @@ else {
 function openLog(logId){
   S.logId = logId;
   S.phase = "loading"; render();
+  // anyone who had a log before this shipped is not in the list yet
+  setDoc(userDoc(S.user.uid), { logs: arrayUnion(logId) }, { merge:true }).catch(() => {});
+  loadMyLogs().then(() => { if(S.tab === "season") render(); }).catch(() => {});
 
   if (unsubLog) unsubLog();
   unsubLog = onSnapshot(doc(db, "logs", logId), snap => {
