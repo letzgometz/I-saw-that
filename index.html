@@ -275,6 +275,7 @@ import { initializeFirestore, getFirestore, persistentLocalCache, persistentMult
 /* ============ state ============ */
 const S = {
   phase: "loading", user: null, tab: "log", entries: [], pending: [], draft: null,
+  backupNote: "", backupOk: false,
   openId: null, openPages: null, query: "", lightbox: null, backupText: "", pasteText: "",
   busy: false, adding: false, moving: false, error: "", toast: "", syncing: false,
   cfg: { key:"", model:"claude-sonnet-5" }, keyDraft: null, modelDraft: null, pageTarget: "tray",
@@ -397,7 +398,7 @@ async function preparePage(file, i){
 }
 
 /* ============ reading a program ============ */
-const BUILD = "v47";
+const BUILD = "v48";
 const KINDS = ["Theatre", "Musical", "Opera", "Classical", "Jazz", "Cabaret", "Dance", "Other"];
 function kindOf(e){ return (e && KINDS.includes(e.kind)) ? e.kind : "Unsorted"; }
 
@@ -956,6 +957,8 @@ function viewSeason(){
     + '<div class="grid2" style="margin-bottom:10px"><button class="btn" style="margin:0" data-act="backup:log">Backup — log only</button>'
     + '<button class="btn outline" style="margin:0" data-act="backup:full">Backup — with pages</button></div>'
     + '<button class="btn ghost" data-act="csv">Spreadsheet (CSV)</button>';
+  if(S.backupNote) h += '<p class="small" style="margin:0 0 4px;color:var(--brass)">'
+    + (S.backupOk ? '\u2713 ' : '') + esc(S.backupNote) + '</p>';
   if(S.backupText) h += '<div style="margin:14px 0"><div class="row" style="margin-bottom:8px"><span class="tiny muted">'+(S.backupText.length/1024).toFixed(0)+' KB of text</span><span>'
     + '<button class="btn sm" data-act="copy">Copy all</button> <button class="btn sm ghost" data-act="closebackup">Close</button></span></div>'
     + '<textarea rows="6" readonly onfocus="this.select()">'+esc(S.backupText)+'</textarea></div>';
@@ -1679,10 +1682,16 @@ async function handleClick(ev){
     S.busyNote = "";
     const mb = S.backupText.length / 1048576;
     const ok = download(S.backupText, "i-saw-that-" + new Date().toISOString().slice(0,10) + ".json", "application/json");
-    S.error = "Backup ready \u2014 " + mb.toFixed(1) + " MB. "
-      + (ok ? "Check your downloads. " : "This browser would not download it. ")
-      + (mb > 4 ? "Too large to copy as text, so use a computer if the file did not arrive."
-                : "You can also copy it from the box below.");
+    // Answer where the question was asked. This used to go into the page-top
+    // notice, ~600px above the button on a phone, so the button looked dead.
+    S.backupNote = (ok ? "Saved \u2014 " : "This browser would not download it \u2014 ")
+      + mb.toFixed(1) + " MB, " + S.entries.length
+      + (S.entries.length === 1 ? " show" : " shows")
+      + (arg === "full" ? ", programme pages included." : ", without programme pages.")
+      + (ok ? " Look in your downloads for i-saw-that-"
+              + new Date().toISOString().slice(0,10) + ".json." : "")
+      + (mb > 4 ? " Too large to copy as text." : " You can also copy it from the box below.");
+    S.backupOk = ok;
     return render();
   }
   if(act==="classify") return classifyUnsorted();
@@ -1789,7 +1798,7 @@ async function handleClick(ev){
   if(act==="clearskipped"){ S.lastSkipped = null; return render(); }
   if(act==="csv") return exportCsv();
   if(act==="copy") return copyText(S.backupText);
-  if(act==="closebackup"){ S.backupText = ""; return render(); }
+  if(act==="closebackup"){ S.backupText = ""; S.backupNote = ""; return render(); }
   if(act==="restorepaste") return restoreFromText(S.pasteText);
   if(act==="restorefile"){ document.getElementById("restoreInput").click(); return; }
   if(act==="savekey"){
