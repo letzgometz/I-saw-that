@@ -69,8 +69,8 @@
   .colophon{display:flex;justify-content:center;flex-wrap:wrap;margin:10px 0 0;
     font-size:12px;font-stretch:80%;color:var(--muted);letter-spacing:.02em}
   .colophon span + span{margin-left:11px;padding-left:11px;border-left:1px solid var(--line)}
-  .colosign{background:none;border:0;font-family:var(--text);font-size:inherit;color:var(--muted);
-    cursor:pointer;padding:0;text-decoration:underline;text-underline-offset:2px}
+  .colosign{background:none;border:0;font-family:var(--text);font-size:11px;color:var(--muted);
+    cursor:pointer;padding:0;margin:4px auto 0;display:block;text-decoration:underline;text-underline-offset:2px}
   .colosign:hover{color:var(--brass)}
   .lights{background:none;border:0;color:var(--muted);font:inherit;font-size:11px;font-stretch:80%;
     padding:4px 0;cursor:pointer;display:block;margin:6px auto 0;letter-spacing:.04em}
@@ -301,7 +301,7 @@ const S = {
   openId: null, openPages: null, query: "", lightbox: null, backupText: "", pasteText: "",
   busy: false, adding: false, moving: false, error: "", toast: "", syncing: false,
   cfg: { key:"", model:"claude-sonnet-5" }, keyDraft: null, modelDraft: null, pageTarget: "tray",
-  dead: false, ask: null, copyFailed: null,
+  dead: false, ask: null, fieldError: null, copyFailed: null,
   // the two addresses with an original log behind them
   
   seenBy: null,
@@ -323,6 +323,22 @@ function showNotice(){
     } catch {}
   });
 }
+// A complaint about one field belongs at that field, not in a banner at the top
+// of a 2,700px page. Scroll to the input and put the cursor in it.
+function failAt(msg, field){
+  S.fieldError = { field, msg };
+  S.error = "";
+  render();
+  requestAnimationFrame(() => {
+    try {
+      const el = document.querySelector('[data-field="' + field + '"]');
+      if(!el) return;
+      el.scrollIntoView({ block:"center", behavior:"smooth" });
+      el.focus({ preventScroll:true });
+    } catch {}
+  });
+}
+
 function say(msg){ S.toast = msg; render(); showNotice();
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { S.toast = ""; render(); }, 4000); }
 function fail(msg){ S.error = msg; render(); showNotice(); }
@@ -684,7 +700,7 @@ async function preparePage(file, i){
 }
 
 /* ============ reading a program ============ */
-const BUILD = "v53-test";
+const BUILD = "v54-test";
 const KINDS = ["Theatre", "Musical", "Opera", "Classical", "Jazz", "Cabaret", "Dance", "Other"];
 function kindOf(e){ return (e && KINDS.includes(e.kind)) ? e.kind : "Unsorted"; }
 
@@ -1500,7 +1516,9 @@ function viewSeason(){
     + '<div class="row"><input data-field="joincode" placeholder="Invitation code" '
     + 'autocapitalize="characters" autocorrect="off" spellcheck="false" style="flex:1" value="'
     + esc(S.joinCode || "") + '">'
-    + '<button class="btn" data-act="joinhere"' + (S.busyNote ? ' disabled' : '') + '>Join</button></div>';
+    + '<button class="btn" data-act="joinhere"' + (S.busyNote ? ' disabled' : '') + '>Join</button></div>'
+    + (S.fieldError && S.fieldError.field === "joincode"
+       ? '<p class="small" style="margin:6px 0 0;color:var(--brass)">' + esc(S.fieldError.msg) + '</p>' : '');
 
   if((S.myLogs || []).length > 1){
     h += '<p class="small muted" style="margin:14px 0 6px">Logs you are in:</p>';
@@ -1610,7 +1628,7 @@ function render(){
     + ((S.members||[]).length > 1 ? '<span>shared</span>' : '')
     + '<span>' + (S.syncing ? "syncing" : "saved") + '</span>'
     + '<span>' + BUILD + '</span>'
-    + '<button class="colosign" data-act="signout">sign out</button></div>'
+    + '</div><button class="colosign" data-act="signout">sign out</button>'
     + '<button class="lights" data-act="lights">' + (lightsDown ? "Raise the houselights" : "Dim the houselights") + '</button>'
     + '<div class="rule"></div>';
   if(S.dead){
@@ -2163,7 +2181,7 @@ async function handleClick(ev){
   if(act==="copyinvite"){ return copyText(S.inviteCode); }
   if(act==="joinhere"){
     if(S.busyNote) return;
-    if(!(S.joinCode || "").trim()) return fail("Type the invitation code first.");
+    if(!(S.joinCode || "").trim()) return failAt("Type the invitation code first.", "joincode");
     S.busyNote = "Looking up that code\u2026"; render();
     try {
       const id = await withTimeout(joinByCode(S.joinCode), 15000, "The invitation");
@@ -2463,7 +2481,9 @@ appEl.addEventListener("input", ev => {
   const val = ev.target.value;
   if(f==="query"){ S.query = val; return render(); }
   if(f==="paste"){ S.pasteText = val; return; }
-  if(f==="joincode"){ S.joinCode = val; return; }
+  if(f==="joincode"){ S.joinCode = val;
+    if(S.fieldError && S.fieldError.field === "joincode"){ S.fieldError = null; render(); }
+    return; }
   if(f==="logname"){ S.logNameDraft = val; return; }
   if(f==="apikey"){ S.keyDraft = val; return; }
   if(f==="model"){ S.modelDraft = val; return; }
