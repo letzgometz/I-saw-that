@@ -90,7 +90,7 @@ watchers.push(emit); setTimeout(emit,5); return()=>{const i=watchers.indexOf(emi
   await p.evaluate(()=>{const i=document.querySelector('[data-field="logname"]');
     i.value="lois's log"; i.dispatchEvent(new Event('input',{bubbles:true}));});
   await p.click('[data-act="setupcreate"]'); await p.waitForTimeout(700);
-  await p.click('[data-act="tab:season"]'); await p.waitForTimeout(500);
+  await p.click('[data-act="tab:share"]'); await p.waitForTimeout(500);
 
   const far = await p.evaluate(()=>{const i=document.querySelector('[data-field="joincode"]');
     return Math.round(i.getBoundingClientRect().top);});

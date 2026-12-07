@@ -84,7 +84,8 @@ watchers.push(emit); setTimeout(emit,5); return()=>{const i=watchers.indexOf(emi
     body:fs.readFileSync(process.env.BUILD || '/home/claude/i-saw-that/index.html','utf8')}));
   const errs=[]; p.on('pageerror',e=>errs.push(e.message));
   let bad=0; const ok=(g,l,got)=>{if(!g)bad++;console.log(`  ${g?"PASS":"FAIL"}  ${l}`+(g?"":`  -> ${JSON.stringify(got)}`))};
-  const stats=async()=>{ await p.click('[data-act="tab:season"]'); await p.waitForTimeout(450); };
+  // v61: sharing, backups, joining and the account live on their own tab now
+  const stats=async()=>{ await p.click('[data-act="tab:share"]'); await p.waitForTimeout(450); };
 
   await p.goto('https://local.test/beta'); await p.waitForTimeout(800);
   ok(errs.length===0,'boots clean',errs.join(' | '));

@@ -85,7 +85,18 @@ watchers.push(emit); setTimeout(emit,5); return()=>{const i=watchers.indexOf(emi
     body:fs.readFileSync(process.env.BUILD || '/home/claude/i-saw-that/index.html','utf8')}));
   const errs=[]; p.on('pageerror',e=>errs.push(e.message));
   let bad=0; const ok=(g,l,got)=>{if(!g)bad++;console.log(`  ${g?"PASS":"FAIL"}  ${l}`+(g?"":`  -> ${JSON.stringify(got)}`))};
-  const stats=async()=>{ await p.click('[data-act="tab:season"]'); await p.waitForTimeout(400); };
+  // v60: an invitation names its recipient, so the old single tap is now
+  // startinvite -> type a name -> makeinvite.
+  const invite = async (name) => {
+    if (await p.$('[data-act="startinvite"]')) {
+      await p.click('[data-act="startinvite"]'); await p.waitForTimeout(300);
+      await p.evaluate((n)=>{const i=document.querySelector('[data-field="inviteename"]');
+        if(i){ i.value=n; i.dispatchEvent(new Event('input',{bubbles:true})); }}, name || 'Someone');
+    }
+    await p.click('[data-act="makeinvite"]'); await p.waitForTimeout(800);
+  };
+  // v61: sharing, backups, joining and the account live on their own tab now
+  const stats=async()=>{ await p.click('[data-act="tab:share"]'); await p.waitForTimeout(400); };
 
   await p.goto('https://local.test/beta'); await p.waitForTimeout(800);
   ok(errs.length===0,'boots clean',errs.join(' | '));
@@ -95,7 +106,7 @@ watchers.push(emit); setTimeout(emit,5); return()=>{const i=watchers.indexOf(emi
     i.value="Eric and Janine"; i.dispatchEvent(new Event('input',{bubbles:true}));});
   await p.click('[data-act="setupcreate"]'); await p.waitForTimeout(700);
   await stats();
-  await p.click('[data-act="makeinvite"]'); await p.waitForTimeout(700);
+  await invite('Someone');
   const code = await p.evaluate(()=>{const m=document.body.innerText.match(/\b[A-Z0-9]{5,8}\b/g)||[];
     return m.filter(x=>!/^(TEST|VERSION|STATS)$/.test(x)).pop()||null;});
   ok(!!code,'Eric has an invitation code',code);
