@@ -15,8 +15,8 @@ const ok = (c, m, x) => { console.log((c ? '  PASS  ' : '  FAIL  ') + m + (c ? '
 
   // --- the guard itself, statically ---
   ok(/function withTimeout\(/.test(src), 'a timeout helper exists');
-  ok(/withTimeout\(makeInvite\(\)/.test(src), 'the invite write goes through it');
-  ok(/if\(S\.busyNote\) return;\s*\n\s*S\.busyNote = "Making an invitation/.test(src),
+  ok(/withTimeout\(makeInvite\(forName\)/.test(src), 'the invite write goes through it');
+  ok(/if\(act==="makeinvite"\)\{\s*\n\s*if\(S\.busyNote\) return;/.test(src),
      'and a second click while busy is ignored rather than stacking');
   ok(/showNotice\(\);/.test(src) && /function fail\(msg\)\{ S\.error = msg; render\(\); showNotice\(\); \}/.test(src),
      'fail() brings its notice into view');

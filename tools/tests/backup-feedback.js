@@ -52,7 +52,7 @@ watchers.push(emit);setTimeout(emit,5);return()=>{const i=watchers.indexOf(emit)
 
   // go straight to Stats and try both backups, catching the download
   const dls=[]; p.on('download', d=>dls.push(d.suggestedFilename()));
-  await p.click('[data-act="tab:season"]'); await p.waitForTimeout(500);
+  await p.click('[data-act="tab:share"]'); await p.waitForTimeout(500);
   const btns = await p.evaluate(()=>[...document.querySelectorAll('[data-act^="backup"]')].map(x=>x.getAttribute('data-act')));
   ok(btns.length===2,'both backup buttons are on the page',btns);
   // how far is the confirmation from the button you just pressed?

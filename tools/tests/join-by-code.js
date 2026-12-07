@@ -87,15 +87,18 @@ watchers.push(emit); setTimeout(emit,5); return()=>{const i=watchers.indexOf(emi
   ok(await p.$('[data-act="tab:season"]') !== null,'Eric is in his log');
 
   // and makes an invitation
-  await p.click('[data-act="tab:season"]'); await p.waitForTimeout(400);
-  const inviteBtn = await p.evaluate(()=>{const b=[...document.querySelectorAll('[data-act]')]
-    .find(x=>/invite/i.test(x.getAttribute('data-act'))||/invitation|invite/i.test(x.textContent));
-    return b?b.getAttribute('data-act'):null;});
-  ok(!!inviteBtn,'there is a way to make an invitation',inviteBtn);
-  await p.click('[data-act="'+inviteBtn+'"]'); await p.waitForTimeout(600);
+  await p.click('[data-act="tab:share"]'); await p.waitForTimeout(400);
+  ok(await p.$('[data-act="startinvite"]')!==null,'there is a way to make an invitation');
+  // v60: an invitation names its recipient before the code exists
+  await p.click('[data-act="startinvite"]'); await p.waitForTimeout(350);
+  await p.evaluate(()=>{const i=document.querySelector('[data-field="inviteename"]');
+    i.value="Janine"; i.dispatchEvent(new Event('input',{bubbles:true}));});
+  await p.click('[data-act="makeinvite"]'); await p.waitForTimeout(800);
   const code = await p.evaluate(()=>{const m=document.body.innerText.match(/\b[A-Z0-9]{5,8}\b/g)||[];
-    return m.filter(x=>!/^(TEST|VERSION|STATS)$/.test(x)).pop()||null;});
+    return m.filter(x=>!/^(TEST|VERSION|STATS|BOTH)$/.test(x)).pop()||null;});
   ok(!!code,'and it shows a code',code);
+  ok(await p.evaluate(()=>/Give Janine this code/.test(document.body.innerText)),
+     'and says who it is for');
 
   // Janine signs in on her own phone
   await p.evaluate(()=>{ globalThis.__who={uid:"janine",email:"janinepaver@gmail.com",displayName:"Janine"};
