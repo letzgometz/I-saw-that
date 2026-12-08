@@ -56,7 +56,7 @@ async function rescanDraft(){
       creatives: d.creativesText, cast: d.castText,
       understudies: d.understudyText, orchestra: d.orchestraText,
     };
-    if((parsed.creatives||[]).length) d.creativesText = (parsed.creatives||[]).map(c => (c.role ? c.role + ": " : "") + c.name).join("\n");
+    if((parsed.creatives||[]).length) d.creativesText = (parsed.creatives||[]).map(c => (c.role ? c.role + ": " : "") + c.name).join("\\n");
     if((parsed.cast||[]).length) d.castText = castToText(parsed.cast);
     if((parsed.understudies||[]).length) d.understudyText = castToText(parsed.understudies);
     if((parsed.orchestra||[]).length) d.orchestraText = castToText(parsed.orchestra);
