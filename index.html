@@ -235,6 +235,9 @@
 <body>
 <div id="app"></div>
 <input type="file" id="pageInput" accept="image/*" multiple class="hidden">
+<!-- capture="environment" opens the camera itself. Without it, Android Chrome
+     hands accept="image/*" to the system photo picker, which has no camera. -->
+<input type="file" id="cameraInput" accept="image/*" capture="environment" class="hidden">
 <input type="file" id="restoreInput" accept="application/json,.json" class="hidden">
 
 <script type="module">
@@ -425,7 +428,7 @@ async function preparePage(file, i){
 }
 
 /* ============ reading a program ============ */
-const BUILD = "v51";
+const BUILD = "v52";
 const KINDS = ["Theatre", "Musical", "Opera", "Classical", "Jazz", "Cabaret", "Dance", "Other"];
 function kindOf(e){ return (e && KINDS.includes(e.kind)) ? e.kind : "Unsorted"; }
 
@@ -753,6 +756,28 @@ function viewDetail(){
   return h;
 }
 
+// iOS offers "Take Photo" inside its own file sheet; Android Chrome does not,
+// it opens the photo picker and that is all you get. So the camera needs a
+// control of its own. On a laptop capture is ignored, so only offer it where
+// there is plausibly a camera to open.
+const ON_PHONE = (() => { try { return matchMedia("(pointer: coarse)").matches; } catch { return false; } })();
+
+// The two ways to add a page, as one block of buttons.
+function addPageButtons(target, hasSome){
+  const busy = S.adding || S.busy;
+  const dis = busy ? " disabled" : "";
+  const shoot = target === "draft" ? "shoottodraft" : "shootpages";
+  const pick  = target === "draft" ? "addtodraft"   : "addpages";
+  if(S.adding) return '<button class="btn outline" disabled>Adding pages\u2026</button>';
+  if(!ON_PHONE)
+    return '<button class="btn ' + (hasSome ? "ghost" : "outline") + '" data-act="' + pick + '"' + dis + '>'
+      + (hasSome ? "Add more pages" : "Choose photos of the program") + '</button>';
+  return '<button class="btn ' + (hasSome ? "ghost" : "outline") + '" data-act="' + shoot + '"' + dis + '>'
+      + (hasSome ? "Take another photo" : "Take a photo of the program") + '</button>'
+    + '<button class="btn ghost" data-act="' + pick + '"' + dis + '>'
+      + (hasSome ? "Choose more from your photos" : "Choose from your photos") + '</button>';
+}
+
 function viewAdd(){
   if(S.draft && S.mergeWith) return viewMerge();
   if(S.draft) return viewReview();
@@ -762,8 +787,7 @@ function viewAdd(){
       '<div class="page"><img src="'+p.thumb+'" data-act="lightp:'+i+'"><span class="num">'+(i+1)+'</span>'
       + '<button class="x" data-act="rmpage:'+p.id+'">&times;</button></div>').join("")
     + '</div><p class="tiny muted" style="margin:8px 0 14px">'+S.pending.length+' of 8 pages ready.</p>';
-  h += '<button class="btn '+(S.pending.length?"ghost":"outline")+'" data-act="addpages"'+(S.adding||S.busy?" disabled":"")+'>'
-    + (S.adding ? "Adding pages…" : (S.pending.length ? "Add more pages" : "Add photos of the program")) + '</button>';
+  h += addPageButtons("tray", S.pending.length > 0);
   if(S.pending.length) h += '<button class="btn" data-act="scan"'+(S.busy?" disabled":"")+'>'
     + (S.busy ? '<span class="spin">◠</span> Reading the program…' : "Read " + S.pending.length + (S.pending.length===1?" page":" pages")) + '</button>';
   h += '<button class="btn ghost" data-act="manual">Type it in instead</button>';
@@ -793,8 +817,7 @@ function viewReview(){
   if((d.pageViews||[]).length) h += '<div class="pages" style="margin-bottom:10px">' + d.pageViews.map((pg,i) =>
       '<div class="page"><img src="'+pg.thumb+'" data-act="lightd:'+i+'"><span class="num">'+(i+1)+'</span>'
       + '<button class="x" data-act="rmdpage:'+i+'">&times;</button></div>').join("") + '</div>';
-  h += '<button class="btn ghost" style="margin-bottom:14px" data-act="addtodraft"'+(S.adding?" disabled":"")+'>'
-    + (S.adding ? "Adding pages…" : ((d.pageViews||[]).length ? "Add more program pages" : "Add program pages")) + '</button>';
+  h += '<div style="margin-bottom:14px">' + addPageButtons("draft", (d.pageViews||[]).length > 0) + '</div>';
   h += '<label><span>Show</span><input type="text" data-field="title" value="'+esc(d.title)+'" placeholder="Production title"></label>';
   h += '<div style="margin-bottom:14px"><span style="display:block;font-size:11px;text-transform:uppercase;letter-spacing:.14em;color:var(--muted);margin-bottom:6px">Kind of performance</span>'
     + KINDS.map(k => '<button class="seg'+(d.kind===k?" on":"")+'" style="margin-bottom:6px" data-act="setkind:'+k+'">'+k+'</button>').join("") + '</div>';
@@ -1663,6 +1686,8 @@ async function handleClick(ev){
   if(act==="bykind"){ S.kindFilter = decodeURIComponent(arg); S.query = ""; S.tab = "log"; S.openId = null; return render(); }
   if(act==="addpages"){ S.pageTarget = "tray"; document.getElementById("pageInput").click(); return; }
   if(act==="addtodraft"){ S.pageTarget = "draft"; document.getElementById("pageInput").click(); return; }
+  if(act==="shootpages"){ S.pageTarget = "tray"; document.getElementById("cameraInput").click(); return; }
+  if(act==="shoottodraft"){ S.pageTarget = "draft"; document.getElementById("cameraInput").click(); return; }
   if(act==="rmdpage"){
     S.draft.pageViews = S.draft.pageViews.filter((_, i) => i !== +arg);
     S.draft.pagesNew = true;
@@ -1867,7 +1892,9 @@ appEl.addEventListener("input", ev => {
   S.draft[f] = val;
 });
 
-document.getElementById("pageInput").addEventListener("change", async ev => {
+// both inputs do the same thing with what comes back
+["pageInput", "cameraInput"].forEach(id =>
+document.getElementById(id).addEventListener("change", async ev => {
   const files = Array.from(ev.target.files || []); ev.target.value = "";
   if(!files.length) return;
   const toDraft = S.pageTarget === "draft" && S.draft;
@@ -1886,7 +1913,7 @@ document.getElementById("pageInput").addEventListener("change", async ev => {
     if(files.length > room) S.error = "Added " + room + " — eight pages is the limit.";
   } catch(err){ S.error = err.message || "One of those images would not open."; }
   S.adding = false; render();
-});
+}));
 
 document.getElementById("restoreInput").addEventListener("change", ev => {
   const file = (ev.target.files || [])[0]; ev.target.value = "";
