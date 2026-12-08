@@ -17,8 +17,8 @@ const ok = (c, m, x) => { console.log((c ? '  PASS  ' : '  FAIL  ') + m + (c ? '
   ok(/additional lyrics by/i.test(src), 'and is told to catch additional-lyrics credits');
   ok(/give each person their OWN entry with the same role/.test(src),
      'and to split a shared credit into one entry per person');
-  ok(/orchestra: up to 40 entries/.test(src), 'and to read the orchestra list');
-  ok(/do not put conductors or music staff here/.test(src),
+  ok(/orchestra: up to \d+ entries/.test(src), 'and to read the orchestra list');
+  ok(/Do not put a conductor there, nor non-playing staff/.test(src),
      'without dragging the conductor into it');
   ok(/"orchestra":\[\{"actor":"","role":""\}\]/.test(src), 'the schema has somewhere to put it');
 

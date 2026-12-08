@@ -764,13 +764,13 @@ async function preparePage(file, i){
 }
 
 /* ============ reading a program ============ */
-const BUILD = "v65-test";
+const BUILD = "v66-test";
 const KINDS = ["Theatre", "Musical", "Opera", "Classical", "Jazz", "Cabaret", "Dance", "Other"];
 function kindOf(e){ return (e && KINDS.includes(e.kind)) ? e.kind : "Unsorted"; }
 
 const PROMPT = 'These images relate to a single live performance the user attended, in the order they were added. Most are pages from its program: the title may be on the cover, the run of dates inside, the cast elsewhere, an understudy slip loose in the book. One may instead be a TICKET, ticket stub, box-office receipt, will-call slip or booking confirmation. Read every image and merge what you find into one record. Where images disagree, this is the order of authority: (1) a ticket or booking confirmation, (2) a slip or insert printed for this performance, (3) the program pages, (4) a season or repertory book covering many productions. Return ONLY a JSON object, no markdown fences and no commentary:\n' +
-'{"title":"","kind":"","director":"","company":"","venue":"","city":"","dateInfo":{"exact":"","monthYear":"","rangeStart":"","rangeEnd":"","printed":""},"creatives":[{"role":"","name":""}],"cast":[{"actor":"","role":""}],"understudies":[{"actor":"","role":""}],"orchestra":[{"actor":"","role":""}],"notes":""}\n' +
-'Rules: title is the production name. kind is exactly one of Theatre, Musical, Opera, Classical, Jazz, Cabaret, Dance, Other — judge from the program (a play is Theatre, a book musical is Musical, a symphony or recital is Classical, a jazz club or festival set is Jazz, a solo song evening is Cabaret, ballet or contemporary dance is Dance). company is the producing theatre or opera company if named. dateInfo: hunt for dates everywhere including small print, cover, title page, the run of performances, a season line, and any copyright or issue date. IMPORTANT: if any image is a ticket, stub, receipt or booking confirmation, the performance date printed on it is the date the user attended — put it in "exact" and let it override any date from the program, even a printed run or a slip. Put the performance time and the seat from a ticket into "notes" if legible, for example "Ticket: Fri 7:30pm, Orch H12". A ticket also settles the venue. "exact" is YYYY-MM-DD only when one single performance date is printed. "monthYear" is YYYY-MM and should be filled whenever the program names a month and year even without a day — Playbill and most house programs print the issue month and year on the cover or masthead (for example "DECEMBER 2013"), and that is the month of the performance, so capture it. A two-year season line such as "2011-2012 Season" is NOT a monthYear; leave it in printed only. "rangeStart" and "rangeEnd" are YYYY-MM-DD when a run or repertory span is printed. "printed" is the date text copied exactly as it appears, for example "March 4-22, 2019" or "2011-2012 Season". Never guess a date that is not printed. director is the stage director of this production, the person credited "Directed by" — not the music director, artistic director or conductor; leave it "" for a concert or recital with no director. creatives: up to 20 others (writer, book, composer, lyricist, conductor, choreographer, musical director, designers for set, costume, lighting and sound, and anyone else given a named credit); do not repeat the director there. Capture every name on the title page, including compound and secondary credits such as "book adapted from Voltaire by X, in a new version by Y", "additional lyrics by", "additional music by", "orchestrations by", "translated by" or "adapted by". When one credit names several people, give each person their OWN entry with the same role, for example five separate entries all with role "Additional lyrics", rather than packing the names into one line. cast: up to 40 performers who appeared, principals first, with the character each plays. understudies: up to 25 entries from the understudy, standby, swing or cover list, each with the performer and the role or roles they cover; leave empty if no such list is printed. orchestra: up to 40 entries from the orchestra, band or musicians list, each with the player name as "actor" and the instrument or chair as "role", for example "Jane Doe" / "Principal Oboe"; opera, musical and concert programs usually print one, often several pages in, headed Orchestra, The Orchestra, Musicians or the name of the ensemble; leave empty if no such list is printed, and do not put conductors or music staff here -- a conductor belongs in creatives. IMPORTANT: if a loose slip or insert announces that a role is played by someone else at this performance, put that performer in "cast" for that role instead of the printed name, and say so plainly in "notes", for example "Slip: Elphaba played by Jane Doe". notes: one short line, else "". Use "" for anything unreadable.';
+'{"title":"","kind":"","director":"","company":"","venue":"","city":"","dateInfo":{"exact":"","monthYear":"","rangeStart":"","rangeEnd":"","printed":""},"creatives":[{"role":"","name":""}],"cast":[{"actor":"","role":""}],"understudies":[{"actor":"","role":""}],"orchestra":[{"actor":"","role":""}],"chorus":[{"actor":"","role":""}],"notes":""}\n' +
+'Rules: title is the production name. kind is exactly one of Theatre, Musical, Opera, Classical, Jazz, Cabaret, Dance, Other — judge from the program (a play is Theatre, a book musical is Musical, a symphony or recital is Classical, a jazz club or festival set is Jazz, a solo song evening is Cabaret, ballet or contemporary dance is Dance). company is the producing theatre or opera company if named. dateInfo: hunt for dates everywhere including small print, cover, title page, the run of performances, a season line, and any copyright or issue date. IMPORTANT: if any image is a ticket, stub, receipt or booking confirmation, the performance date printed on it is the date the user attended — put it in "exact" and let it override any date from the program, even a printed run or a slip. Put the performance time and the seat from a ticket into "notes" if legible, for example "Ticket: Fri 7:30pm, Orch H12". A ticket also settles the venue. "exact" is YYYY-MM-DD only when one single performance date is printed. "monthYear" is YYYY-MM and should be filled whenever the program names a month and year even without a day — Playbill and most house programs print the issue month and year on the cover or masthead (for example "DECEMBER 2013"), and that is the month of the performance, so capture it. A two-year season line such as "2011-2012 Season" is NOT a monthYear; leave it in printed only. "rangeStart" and "rangeEnd" are YYYY-MM-DD when a run or repertory span is printed. "printed" is the date text copied exactly as it appears, for example "March 4-22, 2019" or "2011-2012 Season". Never guess a date that is not printed. director is the stage director of this production, the person credited "Directed by" — not the music director, artistic director or conductor; leave it "" for a concert or recital with no director. creatives: up to 20 others (writer, book, composer, lyricist, conductor, choreographer, musical director, designers for set, costume, lighting and sound, and anyone else given a named credit); do not repeat the director there. Capture every name on the title page, including compound and secondary credits such as "book adapted from Voltaire by X, in a new version by Y", "additional lyrics by", "additional music by", "orchestrations by", "translated by" or "adapted by". When one credit names several people, give each person their OWN entry with the same role, for example five separate entries all with role "Additional lyrics", rather than packing the names into one line. cast: up to 60 performers who appeared, principals first, with the character each plays. A house program often splits this across several headed lists -- PRINCIPAL CAST at the top, then ADDITIONAL ROLES, OTHER ROLES, ALSO APPEARING, or a principal-ensemble list further on. Take them ALL into cast, not just the first; a singer credited with minor parts, for example "Erin Alford / NURSE, SHEEP", belongs here with those roles. A performer listed with no character at all goes in chorus instead. understudies: up to 40 entries from the understudy, standby, swing or cover list, each with the performer and the role or roles they cover; leave empty if no such list is printed. orchestra: up to 80 entries from the orchestra, band or musicians list, each with the player name as "actor" and the section together with any chair as "role", for example "First Violin, Concertmaster", "Cello, Principal", "Trumpet, Associate Principal" or just "Viola"; an opera or concert list is laid out in sections across columns -- read every section, strings through percussion, not only the first column. Leave empty if no such list is printed. Do not put a conductor there, nor non-playing staff such as a music librarian or orchestra personnel manager; a conductor belongs in creatives and the rest can be left out. chorus: up to 60 singers or dancers from a chorus or ensemble list, with the name as "actor" and the voice part or ensemble as "role", for example "Soprano", "Alto", "Tenor", "Bass" or "Ensemble"; use "" for the role if the list gives no voice part. These are performers with no named character -- anyone credited with a character goes in cast instead. IMPORTANT: if a loose slip or insert announces that a role is played by someone else at this performance, put that performer in "cast" for that role instead of the printed name, and say so plainly in "notes", for example "Slip: Elphaba played by Jane Doe". notes: one short line, else "". Use "" for anything unreadable.';
 
 // A reply cut off mid-list leaves unclosed brackets. Trim to the last complete
 // entry and close what is open, so a long cast list is shortened rather than lost.
@@ -1290,6 +1290,8 @@ function viewDetail(){
     + groupCast(e.understudies).map(c => '<div class="kv"><span class="muted">'+esc(c.actor)+'</span><i class="lead"></i><span>'+esc(c.role)+'</span></div>').join("");
   if((e.orchestra||[]).length) h += '<div class="hr"></div><div class="eyebrow">Orchestra</div>'
     + groupCast(e.orchestra).map(c => '<div class="kv"><span class="muted">'+esc(c.actor)+'</span><i class="lead"></i><span>'+esc(c.role)+'</span></div>').join("");
+  if((e.chorus||[]).length) h += '<div class="hr"></div><div class="eyebrow">Chorus and ensemble</div>'
+    + groupCast(e.chorus).map(c => '<div class="kv"><span class="muted">'+esc(c.actor)+'</span><i class="lead"></i><span>'+esc(c.role)+'</span></div>').join("");
   if(e.addedByName) h += '<p class="tiny muted" style="margin-top:14px">Filed by '+esc(e.addedByName)+(e.editedBy && e.editedBy!==e.addedByName ? ', edited by '+esc(e.editedBy) : '')+'</p>';
   h += '<div style="display:flex;gap:10px;margin-top:18px">'
     + '<button class="btn ghost" style="margin:0" data-act="edit"'+(S.openPages===null&&e.pageCount?" disabled":"")+'>Edit</button>'
@@ -1402,6 +1404,7 @@ function viewReview(){
     + '<label><span>Cast — one per line, “Actor as Role”</span><textarea rows="8" data-field="castText">'+esc(d.castText)+'</textarea></label>'
     + '<label><span>Understudies and standbys — “Actor as Role”</span><textarea rows="5" data-field="understudyText">'+esc(d.understudyText)+'</textarea></label>'
     + '<label><span>Orchestra — one per line, “Musician as Instrument”</span><textarea rows="5" data-field="orchestraText">'+esc(d.orchestraText||"")+'</textarea></label>'
+    + '<label><span>Chorus and ensemble — one per line, “Singer as Voice part”</span><textarea rows="5" data-field="chorusText">'+esc(d.chorusText||"")+'</textarea></label>'
     + '<label><span>Notes</span><input type="text" data-field="notes" value="'+esc(d.notes)+'" placeholder="Understudy on, seats, who came along"></label>'
     + '<label><span>Your rating</span><div class="stars">'
     + [1,2,3,4,5].map(function(i){ return '<button type="button" class="star' + (i <= (d.rating||0) ? ' on' : '')
@@ -1952,7 +1955,8 @@ function newDraft(base){
     dateInfo: base.dateInfo || { exact:"", rangeStart:"", rangeEnd:"", printed:"" },
     creativesText: (base.creatives||[]).map(c => (c.role ? c.role + ": " : "") + c.name).join("\n"),
     castText: castToText(base.cast), understudyText: castToText(base.understudies),
-    orchestraText: castToText(base.orchestra), notes: base.notes||"",
+    orchestraText: castToText(base.orchestra), chorusText: castToText(base.chorus),
+    notes: base.notes||"",
     impressions: base.impressions||"",
     rating: +base.rating || 0,
     attendedBy: (base.attendedBy && base.attendedBy.length) ? base.attendedBy.slice() : defaultAttended(),
@@ -1993,12 +1997,13 @@ async function rescanDraft(){
     if(info.exact || info.monthYear || info.printed) d.dateInfo = info;
     const was = {
       creatives: d.creativesText, cast: d.castText,
-      understudies: d.understudyText, orchestra: d.orchestraText,
+      understudies: d.understudyText, orchestra: d.orchestraText, chorus: d.chorusText,
     };
     if((parsed.creatives||[]).length) d.creativesText = (parsed.creatives||[]).map(c => (c.role ? c.role + ": " : "") + c.name).join("\n");
     if((parsed.cast||[]).length) d.castText = castToText(parsed.cast);
     if((parsed.understudies||[]).length) d.understudyText = castToText(parsed.understudies);
     if((parsed.orchestra||[]).length) d.orchestraText = castToText(parsed.orchestra);
+    if((parsed.chorus||[]).length) d.chorusText = castToText(parsed.chorus);
 
     // a note from the reading joins yours rather than replacing it
     const note = (parsed.notes||"").trim();
@@ -2010,6 +2015,7 @@ async function rescanDraft(){
     if(count(d.castText) > count(was.cast)) grew.push("cast");
     if(count(d.understudyText) > count(was.understudies)) grew.push("standbys");
     if(count(d.orchestraText) > count(was.orchestra)) grew.push("orchestra");
+    if(count(d.chorusText) > count(was.chorus)) grew.push("chorus");
     say(grew.length
       ? "Read again \u2014 more " + grew.join(", ") + " than before. Check it, then save."
       : "Read again. Nothing new came out of it; check it, then save.");
@@ -2038,6 +2044,7 @@ async function scanPending(){
       cast:(parsed.cast||[]).filter(c => c && c.actor),
       understudies:(parsed.understudies||[]).filter(c => c && c.actor),
       orchestra:(parsed.orchestra||[]).filter(c => c && c.actor),
+      chorus:(parsed.chorus||[]).filter(c => c && c.actor),
       notes:parsed.notes, dateAuto: !!seen,
       pageViews:S.pending.map(p => ({ thumb:p.thumb, full:p.full })), pagesNew:true
     });
@@ -2262,7 +2269,7 @@ function saveDraft(){
     company:d.company, venue:d.venue, city:d.city,
     dateSeen:cleanDate(d.dateSeen), datePrecision:precisionOf(cleanDate(d.dateSeen)) || d.datePrecision,
     dateInfo:d.dateInfo, creatives:textToCreatives(d.creativesText), cast:textToCast(d.castText),
-    understudies:textToCast(d.understudyText), orchestra:textToCast(d.orchestraText||""), notes:d.notes, impressions:(d.impressions||"").trim(), rating:+d.rating||0, attendedBy:(d.attendedBy||[]).slice(),
+    understudies:textToCast(d.understudyText), orchestra:textToCast(d.orchestraText||""), chorus:textToCast(d.chorusText||""), notes:d.notes, impressions:(d.impressions||"").trim(), rating:+d.rating||0, attendedBy:(d.attendedBy||[]).slice(),
     pageCount:(d.pageViews||[]).length, savedAt:d.savedAt || Date.now(), updatedAt:Date.now(),
     addedBy:d.addedBy || S.user.email, addedByName:d.addedByName || firstName(S.user),
     fromCalendar: d.fromCalendar && !(d.cast||[]).length ? true : false
@@ -2413,7 +2420,8 @@ function exportCsv(){
   S.entries.forEach(e => rows.push([e.dateSeen, (e.dateInfo&&e.dateInfo.printed)||"", e.title, e.kind||"", e.director||"", e.venue, e.city, e.company,
     (e.cast||[]).map(c => c.actor + (c.role?" as "+c.role:"")).join("; "),
     (e.understudies||[]).map(c => c.actor + (c.role?" as "+c.role:"")).join("; "),
-    (e.orchestra||[]).map(c => c.actor + (c.role?" as "+c.role:"")).join("; "), e.notes, e.impressions||"", e.addedByName]));
+    (e.orchestra||[]).map(c => c.actor + (c.role?" as "+c.role:"")).join("; "),
+    (e.chorus||[]).map(c => c.actor + (c.role?" as "+c.role:"")).join("; "), e.notes, e.impressions||"", e.addedByName]));
   S.backupText = rows.map(r => r.map(v => '"' + String(v==null?"":v).replace(/"/g,'""') + '"').join(",")).join("\n");
   download(S.backupText, "i-saw-that.csv", "text/csv");
   render();
