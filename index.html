@@ -764,7 +764,7 @@ async function preparePage(file, i){
 }
 
 /* ============ reading a program ============ */
-const BUILD = "v64";
+const BUILD = "v65";
 const KINDS = ["Theatre", "Musical", "Opera", "Classical", "Jazz", "Cabaret", "Dance", "Other"];
 function kindOf(e){ return (e && KINDS.includes(e.kind)) ? e.kind : "Unsorted"; }
 
@@ -1358,7 +1358,17 @@ function viewReview(){
   if((d.pageViews||[]).length) h += '<div class="pages" style="margin-bottom:10px">' + d.pageViews.map((pg,i) =>
       '<div class="page"><img src="'+pg.thumb+'" data-act="lightd:'+i+'"><span class="num">'+(i+1)+'</span>'
       + '<button class="x" data-act="rmdpage:'+i+'">&times;</button></div>').join("") + '</div>';
-  h += '<div style="margin-bottom:14px">' + addPageButtons("draft", (d.pageViews||[]).length > 0) + '</div>';
+  h += '<div style="margin-bottom:14px">' + addPageButtons("draft", (d.pageViews||[]).length > 0)
+    + ((d.pageViews||[]).length
+       ? '<button class="btn ghost" data-act="rescan"' + (S.busy || S.adding ? ' disabled' : '') + '>'
+         + (S.busy ? '<span class="spin">\u25e0</span> Reading the pages again\u2026'
+                   : 'Read these pages again')
+         + '</button>'
+         + '<p class="tiny muted" style="margin:6px 0 0">Re-reads the photos already here and '
+         + 'replaces what the program says \u2014 title, cast, credits, orchestra, dates. Your '
+         + 'rating, comments, notes and who-saw-it are kept. Uses one of your scans for the day.</p>'
+       : '')
+    + '</div>';
   h += '<label><span>Show</span><input type="text" data-field="title" value="'+esc(d.title)+'" placeholder="Production title"></label>';
   h += '<div style="margin-bottom:14px"><span style="display:block;font-size:11px;text-transform:uppercase;letter-spacing:.14em;color:var(--muted);margin-bottom:6px">Kind of performance</span>'
     + KINDS.map(k => '<button class="seg'+(d.kind===k?" on":"")+'" style="margin-bottom:6px" data-act="setkind:'+k+'">'+k+'</button>').join("") + '</div>';
@@ -1955,6 +1965,55 @@ function textToCreatives(t){
     const i = l.indexOf(":");
     return i>-1 ? { role:l.slice(0,i).trim(), name:l.slice(i+1).trim() } : { role:"", name:l.trim() };
   });
+}
+
+// Re-read the pages already stored with a show. readProgram only ever saw
+// pages added in this sitting, so there was no way to benefit from a better
+// prompt without photographing the program again.
+async function rescanDraft(){
+  const d = S.draft;
+  const pages = (d && d.pageViews || []).map(p => p.full).filter(Boolean);
+  if(!pages.length) return fail("There are no stored pages to read.");
+
+  S.busy = true; S.error = ""; render();
+  try {
+    const parsed = await readProgram(pages);
+    const di = parsed.dateInfo || {};
+    const info = { exact:di.exact||"", monthYear:di.monthYear||"", rangeStart:di.rangeStart||"",
+                   rangeEnd:di.rangeEnd||"", printed:di.printed||"" };
+
+    // What the program says is replaced. What you wrote is kept.
+    d.title = parsed.title || d.title;
+    d.kind = KINDS.includes(parsed.kind) ? parsed.kind : d.kind;
+    d.director = parsed.director || d.director;
+    d.company = parsed.company || d.company;
+    d.venue = parsed.venue || d.venue;
+    d.city = parsed.city || d.city;
+    if(info.exact || info.monthYear || info.printed) d.dateInfo = info;
+    const was = {
+      creatives: d.creativesText, cast: d.castText,
+      understudies: d.understudyText, orchestra: d.orchestraText,
+    };
+    if((parsed.creatives||[]).length) d.creativesText = (parsed.creatives||[]).map(c => (c.role ? c.role + ": " : "") + c.name).join("\n");
+    if((parsed.cast||[]).length) d.castText = castToText(parsed.cast);
+    if((parsed.understudies||[]).length) d.understudyText = castToText(parsed.understudies);
+    if((parsed.orchestra||[]).length) d.orchestraText = castToText(parsed.orchestra);
+
+    // a note from the reading joins yours rather than replacing it
+    const note = (parsed.notes||"").trim();
+    if(note && !(d.notes||"").includes(note)) d.notes = d.notes ? d.notes + " " + note : note;
+
+    const grew = [];
+    const count = t => (t||"").split("\n").filter(l => l.trim()).length;
+    if(count(d.creativesText) > count(was.creatives)) grew.push("credits");
+    if(count(d.castText) > count(was.cast)) grew.push("cast");
+    if(count(d.understudyText) > count(was.understudies)) grew.push("standbys");
+    if(count(d.orchestraText) > count(was.orchestra)) grew.push("orchestra");
+    say(grew.length
+      ? "Read again \u2014 more " + grew.join(", ") + " than before. Check it, then save."
+      : "Read again. Nothing new came out of it; check it, then save.");
+  } catch(err){ S.error = err.message || "Something went wrong reading those pages."; }
+  S.busy = false; render();
 }
 
 async function scanPending(){
@@ -2611,6 +2670,14 @@ async function handleClick(ev){
   }
   if(act==="rmpage"){ S.pending = S.pending.filter(p => p.id!==arg); return render(); }
   if(act==="scan") return scanPending();
+  if(act==="rescan"){
+    if(S.busy || S.adding) return;
+    if(!await askYesNo("Read these pages again?",
+         "What the program says \u2014 title, cast, credits, orchestra, dates \u2014 is replaced "
+         + "by whatever the reading finds. Your rating, comments, notes and who-saw-it are kept. "
+         + "Nothing is saved until you press save.", "Read them again")) return;
+    return rescanDraft();
+  }
   if(act==="manual"){ S.draft = newDraft(null); return render(); }
   if(act==="mergeyes"){
     const m = S.mergeWith, d = S.draft;
