@@ -14,18 +14,28 @@ service cloud.firestore {
       return signedIn()
         && exists(/databases/$(database)/documents/logs/$(logId)/members/$(me()));
     }
+    // The two addresses that own the project. Used ONLY to widen reads for the
+    // activity view -- never to write, and never to read a show document.
+    function isOwner() {
+      return signedIn()
+        && request.auth.token.email in ['ericpeterbrown@gmail.com', 'janinepaver@gmail.com'];
+    }
+
     function invite(code) {
       return get(/databases/$(database)/documents/invites/$(code)).data;
     }
 
     // ---- where a person's own log pointer lives ----
     match /users/{uid} {
-      allow read, write: if signedIn() && me() == uid;
+      allow read: if (signedIn() && me() == uid) || isOwner();
+      allow write: if signedIn() && me() == uid;
     }
 
     match /logs/{logId} {
-      allow get: if isMember(logId);
-      allow list: if false;                       // no browsing other people's logs
+      allow get: if isMember(logId) || isOwner();
+      // no browsing other people's logs -- except the owner, for the activity
+      // view, which reads names and dates and never a show
+      allow list: if isOwner();
 
       allow create: if signedIn() && request.resource.data.createdBy == me();
       allow update: if isMember(logId) && request.resource.data.createdBy == resource.data.createdBy;
@@ -33,8 +43,9 @@ service cloud.firestore {
 
       // ---- membership ----
       match /members/{uid} {
-        // members can see who else is in the log
-        allow read: if isMember(logId);
+        // members can see who else is in the log; the owner can see who is
+        // in each of them, which is the whole point of the activity view
+        allow read: if isMember(logId) || isOwner();
 
         // You may only ever create your own membership, and only two ways:
         // founding the log, or redeeming an unused invitation you have claimed.
@@ -54,7 +65,11 @@ service cloud.firestore {
       }
 
       match /shows/{showId} {
-        allow read, write: if isMember(logId);
+        // A count needs list; reading a show needs get. The owner gets list
+        // only, so the activity view can say "41 shows" and can never
+        // see what any of them are.
+        allow get, write: if isMember(logId);
+        allow list: if isMember(logId) || isOwner();
         match /pages/{pageId} {
           allow read, write: if isMember(logId);
         }

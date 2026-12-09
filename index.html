@@ -304,7 +304,7 @@ const S = {
   openId: null, openPages: null, query: "", lightbox: null, backupText: "", pasteText: "",
   busy: false, adding: false, moving: false, error: "", toast: "", syncing: false,
   cfg: { key:"", model:"claude-sonnet-5" }, keyDraft: null, modelDraft: null, pageTarget: "tray",
-  dead: false, ask: null, inviting: false, inviteName: "", inviteFor: "", nameDraft: null, askCancel: null, fieldError: null, copyFailed: null,
+  dead: false, ask: null, activity: null, inviting: false, inviteName: "", inviteFor: "", nameDraft: null, askCancel: null, fieldError: null, copyFailed: null,
   // the two addresses with an original log behind them
   
   seenBy: null,
@@ -435,6 +435,58 @@ async function createLog(name){
 
 // The logs you belong to, so none of them is a dead end. A log you are a
 // member of is readable by the rules, so this needs no extra permission.
+// How much the testers are actually using it. Counts and dates only -- show
+// contents are never fetched, so nobody's archive is on this screen.
+async function loadActivity(){
+  S.activity = { loading:true, logs:[], strays:[], error:"" };
+  render();
+  try {
+    const out = [];
+    const logs = await getDocs(collection(db, "logs"));
+    for(const L of logs.docs){
+      const d = L.data() || {};
+      let people = [];
+      try {
+        people = (await getDocs(collection(db, "logs", L.id, "members"))).docs
+          .map(m => m.data() || {});
+      } catch {}
+      let shows = null;
+      // a count, not the shows themselves: nothing of theirs is downloaded
+      try { shows = (await getCountFromServer(collection(db, "logs", L.id, "shows"))).data().count; }
+      catch {}
+      out.push({ id:L.id, name:d.name || "(unnamed)", createdAt:d.createdAt || 0,
+                 lastShowAt:d.lastShowAt || 0, shows, people });
+    }
+    out.sort((a,b) => (b.lastShowAt || b.createdAt) - (a.lastShowAt || a.createdAt));
+
+    // people who signed in and never started or joined anything
+    const inLog = new Set();
+    out.forEach(l => l.people.forEach(p => inLog.add(p.uid)));
+    let strays = [];
+    try {
+      strays = (await getDocs(collection(db, "users"))).docs
+        .map(u => u.data() || {}).filter(u => u.uid && !inLog.has(u.uid));
+    } catch {}
+
+    S.activity = { loading:false, logs:out, strays, error:"" };
+  } catch(err){
+    S.activity = { loading:false, logs:[], strays:[],
+      error: err.code === "permission-denied"
+        ? "The rules have not been published yet \u2014 publish firestore.rules in the Firebase console."
+        : (err.message || err.code) };
+  }
+  render();
+}
+
+function ago(ms){
+  if(!ms) return "\u2014";
+  const d = Math.floor((Date.now() - ms) / 86400000);
+  if(d <= 0) return "today";
+  if(d === 1) return "yesterday";
+  if(d < 30) return d + " days ago";
+  return fmtDate(new Date(ms).toISOString().slice(0,10));
+}
+
 async function loadMyLogs(){
   let ids = [];
   try {
@@ -764,7 +816,7 @@ async function preparePage(file, i){
 }
 
 /* ============ reading a program ============ */
-const BUILD = "v66";
+const BUILD = "v67";
 const KINDS = ["Theatre", "Musical", "Opera", "Classical", "Jazz", "Cabaret", "Dance", "Other"];
 function kindOf(e){ return (e && KINDS.includes(e.kind)) ? e.kind : "Unsorted"; }
 
@@ -1809,6 +1861,44 @@ function viewSeason(section){
       + '<button class="btn ghost" data-act="showhow">Show the directions again</button>';
   }
 
+  // Only the two addresses that own the project. Counts and dates, never content.
+  if(ORIGINALS.indexOf((S.user && S.user.email) || "") >= 0){
+    h += '<div class="hr"></div><div class="eyebrow">Who is using this</div>';
+    const A = S.activity;
+    if(!A) h += '<p class="small muted" style="margin-top:0">Every log, how much is in it, and '
+      + 'when anything was last added. Show titles and comments are never fetched \u2014 only counts.</p>'
+      + '<button class="btn ghost" data-act="activity">Have a look</button>';
+    else if(A.loading) h += '<p class="small muted"><span class="spin">\u25e0</span> Counting\u2026</p>';
+    else if(A.error) h += '<p class="small" style="color:var(--brass)">' + esc(A.error) + '</p>'
+      + '<button class="btn ghost" data-act="activity">Try again</button>';
+    else {
+      const live = A.logs.filter(l => (l.shows || 0) > 0).length;
+      h += '<p class="small muted" style="margin-top:0">' + A.logs.length
+        + (A.logs.length === 1 ? " log" : " logs") + ", " + live + " with anything in "
+        + (live === 1 ? "it" : "them")
+        + (A.strays.length ? ", and " + A.strays.length + " signed in without starting one" : "")
+        + '.</p>';
+      A.logs.forEach(function(l){
+        const who = l.people.map(p => esc(p.name || p.email || "someone")).join(", ") || "nobody";
+        h += '<div style="border-bottom:1px dotted var(--line);padding:8px 0">'
+          + '<div class="row"><b>' + esc(l.name) + '</b>'
+          + '<span class="small muted">' + (l.shows == null ? "?" : l.shows)
+          + (l.shows === 1 ? " show" : " shows") + '</span></div>'
+          + '<div class="tiny muted">' + who
+          + ' \u00b7 last added ' + ago(l.lastShowAt)
+          + ' \u00b7 started ' + ago(l.createdAt) + '</div></div>';
+      });
+      if(A.strays.length){
+        h += '<p class="small muted" style="margin:14px 0 4px">Signed in, never started a log:</p>';
+        A.strays.forEach(function(u){
+          h += '<div class="tiny muted" style="padding:2px 0">' + esc(u.email || u.uid)
+            + ' \u00b7 ' + ago(u.updatedAt) + '</div>';
+        });
+      }
+      h += '<button class="btn ghost" style="margin-top:12px" data-act="activity">Refresh</button>';
+    }
+  }
+
   h += '<div class="hr"></div><div class="eyebrow">Your account</div>'
     + '<p class="small muted" style="margin-top:0">Signed in as ' + esc(S.user && S.user.email) + '.</p>'
     + '<button class="btn ghost" data-act="signout">Sign out</button>'
@@ -2281,6 +2371,9 @@ function saveDraft(){
   S.draft = null; S.tab = "log";
   say(rec.title + (isNew ? " filed" : " updated"));
   // Firestore shows the change locally at once and syncs in the background, even offline.
+  // one field on the log, so the activity view can say when something was last
+  // added without reading a single show. Best effort: never block a save.
+  setDoc(doc(db, "logs", S.logId), { lastShowAt: Date.now() }, { merge:true }).catch(() => {});
   writeShow(rec, pages)
     .then(() => unsentClear())
     .catch(err => saveFailed(err, held, rec));
@@ -2502,6 +2595,7 @@ async function handleClick(ev){
     return;
   }
   if(act==="copyinvite"){ return copyText(S.inviteCode); }
+  if(act==="activity") return loadActivity();
   if(act==="rename"){
     const me = (S.members || []).filter(m => m.uid === S.user.uid)[0];
     S.nameDraft = (me && me.name) || firstName(S.user) || "";
